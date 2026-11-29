@@ -2048,7 +2048,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
   $("modeEach").onclick=()=>setMode("each"); $("modeGroup").onclick=()=>setMode("group");
   // Tarjetas "¿Cómo quieres subir tus productos?": eligen el modo y abren las fotos
   $("formaFotos").onclick = ()=>{ setMode("each"); $("fileInput").click(); };
-  $("formaVarias").onclick = ()=>{ setMode("group"); $("fileInput").click(); };
+  $("formaExcel").onclick = ()=>abrirExcel();
   const drop=$("drop");
   ["dragenter","dragover"].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add("over");}));
   ["dragleave","drop"].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove("over");}));
@@ -2663,7 +2663,76 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       } });
     rec.iniciar();
   }
+  // ---------- Subir con Excel: plantilla → revisar → fotos en el mismo orden → vista previa (mismo camino que el dictado) ----------
+  const PLANTILLA_URL = "/plantilla-productos-showroomcito.xlsx";
+  let cargaXlsx = null;
+  function cargarXlsx(){
+    if(window.XLSX) return Promise.resolve(window.XLSX);
+    return cargaXlsx || (cargaXlsx = new Promise((res, rej)=>{
+      const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"; sc.async = true;
+      sc.onload = ()=>res(window.XLSX); sc.onerror = ()=>{ cargaXlsx = null; rej(new Error("No se pudo abrir el lector de Excel. Revisa tu conexión.")); };
+      document.head.append(sc);
+    }));
+  }
+  const normCol = t => String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\(.*?\)|\*/g,"").trim();
+  const COLUMNAS_EXCEL = [["nombre",/^(nombre|producto|articulo|item|name)\b/],["marca",/^(marca|brand)\b/],["tipo",/^(tipo|categoria|category|type)\b/],["publico",/^(para|publico|genero|para quien)\b/],
+    ["talla",/^(talla|size|medida)\b/],["condicion",/^(condicion|estado|condition)\b/],["precio",/^(precio|price|pvp|venta)\b/],["stock",/^(cantidad|stock|unidades|qty)\b/],["costo",/^(costo|cost)\b/],["descripcion",/^(descripcion|detalle|description)\b/]];
+  function condDeTexto(v){ const t = normCol(v); if(!t) return "";
+    return /con etiqueta|with tag/.test(t) ? "nuevo_etiqueta" : /caja/.test(t) ? "caja_abierta" : /como nuevo|like new/.test(t) ? "como_nuevo" : /usad|used/.test(t) ? "usado" : /nuev|new|sin etiqueta/.test(t) ? "nuevo" : ""; }
+  function pubDeTexto(v){ const t = normCol(v); return /^muj|^dama|^wom/.test(t) ? "Mujer" : /^homb|^cab|^men|^var/.test(t) ? "Hombre" : /^nin|^kid|^beb/.test(t) ? "Niños" : /^uni/.test(t) ? "Unisex" : ""; }
+  async function leerExcel(file){
+    const XLSX = await cargarXlsx();
+    const libro = XLSX.read(await file.arrayBuffer(), { type:"array" });
+    const nombreHoja = libro.SheetNames.find(n=>/producto/i.test(n)) || libro.SheetNames.find(n=>!/instruc|ejemplo/i.test(n)) || libro.SheetNames[0];
+    const filas = XLSX.utils.sheet_to_json(libro.Sheets[nombreHoja], { header:1, defval:"", raw:true, blankrows:false });
+    const iCab = filas.findIndex(f=>f.some(c=>/^nombre|^producto/.test(normCol(c))));
+    if(iCab<0) throw new Error("No encontré la columna «Nombre». Usa la plantilla de Showroomcito.");
+    const cab = filas[iCab].map(normCol), col = {};
+    COLUMNAS_EXCEL.forEach(([k,re])=>{ const j = cab.findIndex(c=>re.test(c)); if(j>=0) col[k]=j; });
+    const datos = [], avisos = [];
+    filas.slice(iCab+1).forEach((f, k)=>{
+      const v = key => col[key]==null ? "" : f[col[key]];
+      const nombre = String(v("nombre")).trim(), fila = iCab+k+2;
+      if(!nombre){ if(f.some(c=>String(c).trim())) avisos.push(`Fila ${fila}: no tiene nombre, no se incluyó.`); return; }
+      const tipoTxt = String(v("tipo")).trim(), tipo = tipoDeTexto(tipoTxt || nombre, rubroActual()) || "";
+      const precio = v("precio")==="" ? null : parsePrice(v("precio")), stock = v("stock")==="" ? null : parseStock(v("stock")), costo = v("costo")==="" ? null : parsePrice(v("costo"));
+      if(v("precio")!=="" && precio==null) avisos.push(`Fila ${fila}: el precio «${v("precio")}» no es un número.`);
+      datos.push({ texto:`Fila ${fila}`, tipo, nombre: nombre.slice(0,80), marca: String(v("marca")).trim().slice(0,40), precio, moneda:null, costo, stock,
+        talla: String(v("talla")).trim().slice(0,12), condicion: condDeTexto(v("condicion")), categoria: categoriaDeTipo(tipo) || (CATS.find(c=>normCol(c)===normCol(tipoTxt)) || ""), publico: pubDeTexto(v("publico")), descripcion: String(v("descripcion")).trim().slice(0,600) });
+    });
+    if(datos.length>200){ avisos.push(`Tu archivo tiene ${datos.length} productos: subimos los primeros 200. Sube el resto en otro archivo.`); datos.length=200; }
+    return { datos, avisos };
+  }
+  function abrirExcel(){
+    D.origen = "excel"; D.paso = "excel"; D.datos = []; D.fotos = []; D.avisosExcel = [];
+    const ov=$("planOverlay"); ov.hidden=false; ov.dataset.dict="1"; delete ov.dataset.conf;
+    ov.onclick = e=>{ if(e.target===ov) cerrarDictado(); };
+    pintarDict();
+  }
+  function pasoExcel(card){
+    const input = el("input",{type:"file",accept:".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv",hidden:""});
+    const estado = el("p",{class:"note",style:"margin:0",role:"status"});
+    input.onchange = async ()=>{
+      const f = input.files[0]; if(!f) return;
+      estado.textContent = "Leyendo tu archivo…";
+      try{
+        const r = await leerExcel(f);
+        if(!r.datos.length){ estado.textContent = "No encontré productos en el archivo. Escribe uno por fila debajo de los títulos."; return; }
+        D.datos = r.datos; D.avisosExcel = r.avisos; D.paso = "revisar"; pintarDict();
+      }catch(e){ estado.textContent = (e && e.message) || "No se pudo leer el archivo."; }
+    };
+    card.append(
+      el("ol",{class:"excel-pasos"},
+        el("li",null, el("strong",null,"Descarga la plantilla"), el("span",null,"Un archivo de Excel con las columnas listas: nombre, marca, precio, cantidad, talla, condición…"),
+          el("a",{class:"btn",href:PLANTILLA_URL,download:"plantilla-productos-showroomcito.xlsx"},"⬇️ Descargar plantilla")),
+        el("li",null, el("strong",null,"Escribe tus productos"), el("span",null,"Uno por fila. Solo el nombre es obligatorio. El precio va solo con el número, en "+(enSoles()?"soles":"dólares")+".")),
+        el("li",null, el("strong",null,"Súbela aquí"), el("span",null,"Revisas lo que entendimos, eliges las fotos en el mismo orden y ves la vista previa antes de publicar."),
+          el("button",{class:"btn primary",type:"button",onclick:()=>input.click()},"📊 Subir mi Excel"), input)),
+      estado,
+      el("p",{class:"note",style:"margin:0"},"También sirve un archivo .csv o tu propio Excel si tiene una columna «Nombre»."));
+  }
   function abrirDictado(){
+    D.origen = "dictado";
     cargarDict();
     D.paso = D.ids.length && S.products.some(p=>D.ids.includes(p.id)) ? "previa" : "dictar";
     const ov=$("planOverlay"); ov.hidden=false; ov.dataset.dict="1"; delete ov.dataset.conf;
@@ -2681,10 +2750,10 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
   function pintarDict(){
     if(!dictAbierto()) return;
     const ov=$("planOverlay"); ov.textContent="";
-    const titulos = { dictar:"Dictar productos", revisar:"Revisa lo que entendí", fotos:"Elige las fotos en el mismo orden", subiendo:"Preparando la vista previa", previa:"Vista previa antes de publicar" };
+    const titulos = { excel:"Subir con Excel", dictar:"Dictar productos", revisar: D.origen==="excel" ? "Revisa tus productos" : "Revisa lo que entendí", fotos:"Elige las fotos en el mismo orden", subiendo:"Preparando la vista previa", previa:"Vista previa antes de publicar" };
     const card = el("div",{class:"cart",role:"dialog","aria-modal":"true","aria-label":titulos[D.paso],style:"width:min(720px,100%)"},
       el("div",{class:"cart-head"}, el("h2",null,titulos[D.paso]), el("button",{class:"btn",type:"button",onclick:cerrarDictado}, D.paso==="subiendo" ? "Ocultar" : "Cerrar")));
-    ({ dictar:pasoDictar, revisar:pasoRevisar, fotos:pasoFotos, subiendo:pasoSubiendo, previa:pasoPrevia })[D.paso](card);
+    ({ excel:pasoExcel, dictar:pasoDictar, revisar:pasoRevisar, fotos:pasoFotos, subiendo:pasoSubiendo, previa:pasoPrevia })[D.paso](card);
     ov.append(card);
   }
   function pasoDictar(card){
@@ -2773,7 +2842,9 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     });
   }
   function pasoRevisar(card){
-    card.append(el("p",{class:"note",style:"margin:0"},"Corrige lo que haga falta. En el siguiente paso eliges las fotos en el mismo orden en que dictaste."));
+    const deExcel = D.origen==="excel";
+    card.append(el("p",{class:"note",style:"margin:0"}, deExcel ? `${D.datos.length} ${D.datos.length===1?"producto":"productos"} de tu Excel. Corrige lo que haga falta; en el siguiente paso eliges las fotos en el mismo orden de las filas.` : "Corrige lo que haga falta. En el siguiente paso eliges las fotos en el mismo orden en que dictaste."));
+    if(deExcel && D.avisosExcel?.length) card.append(el("div",{role:"alert",class:"note",style:"margin:0;color:var(--hold);font-weight:600"}, ...D.avisosExcel.slice(0,8).flatMap((a,i)=>[i?el("br"):null, a])));
     if(D.pendientesIA?.length) card.append(el("p",{role:"alert",class:"note"},
       `La IA no pudo completar los productos ${D.pendientesIA.join(", ")}. Se usaron reglas básicas: revisa sus datos antes de continuar.`));
     const tabla = el("div",{class:"dict-tabla"});
@@ -2788,7 +2859,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     });
     card.append(tabla, el("div",{class:"send"},
       el("button",{class:"btn primary",type:"button",onclick:()=>{ D.fotos = []; D.paso="fotos"; pintarDict(); }},"Elegir las fotos"),
-      el("button",{class:"btn",type:"button",onclick:()=>{ D.paso="dictar"; pintarDict(); }},"Volver a dictar")));
+      el("button",{class:"btn",type:"button",onclick:()=>{ D.paso = deExcel ? "excel" : "dictar"; pintarDict(); }}, deExcel ? "Subir otro archivo" : "Volver a dictar")));
   }
   function pasoFotos(card){
     const input = el("input",{type:"file",accept:"image/*",multiple:"",hidden:""});
@@ -2800,9 +2871,9 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       pintarDict();
     };
     const n = D.datos.length, m = D.fotos.length;
-    card.append(el("p",{class:"note",style:"margin:0"}, `Elige las ${n} fotos de estos productos, en el mismo orden en que los dictaste. Las ordenamos por la hora en que las tomaste. Si alguna quedó en otro lugar, muévela con las flechas.`),
+    card.append(el("p",{class:"note",style:"margin:0"}, `Elige las ${n} fotos de estos productos, en el mismo orden ${D.origen==="excel" ? "de las filas de tu Excel" : "en que los dictaste"}. Las ordenamos por la hora en que las tomaste. Si alguna quedó en otro lugar, muévela con las flechas.`),
       el("div",{style:"display:flex;gap:8px;flex-wrap:wrap"}, el("button",{class:"btn primary",type:"button",onclick:()=>input.click()}, m ? "Elegir otras fotos" : `Elegir ${n} fotos`), input));
-    if(m && m!==n) card.append(el("p",{class:"note",style:"margin:0;color:var(--hold);font-weight:600"}, m<n ? `Dictaste ${n} productos y elegiste ${m} ${m===1?"foto":"fotos"}: ${n-m===1 ? "1 producto quedará" : (n-m)+" productos quedarán"} sin foto. Revisa que cada foto esté junto a su producto.` : `Elegiste ${m} fotos para ${n} ${n===1?"producto":"productos"}: ${m-n===1 ? "la última no se usará" : "las "+(m-n)+" últimas no se usarán"}. Revisa que cada foto esté junto a su producto.`));
+    if(m && m!==n) card.append(el("p",{class:"note",style:"margin:0;color:var(--hold);font-weight:600"}, m<n ? `${D.origen==="excel" ? "Tienes" : "Dictaste"} ${n} productos y elegiste ${m} ${m===1?"foto":"fotos"}: ${n-m===1 ? "1 producto quedará" : (n-m)+" productos quedarán"} sin foto. Revisa que cada foto esté junto a su producto.` : `Elegiste ${m} fotos para ${n} ${n===1?"producto":"productos"}: ${m-n===1 ? "la última no se usará" : "las "+(m-n)+" últimas no se usarán"}. Revisa que cada foto esté junto a su producto.`));
     const lista = el("div",{class:"rv-list"});
     const mover = (i, j)=>{ if(j<0 || j>=Math.max(n,m)) return; const a = D.fotos[i], b = D.fotos[j]; D.fotos[i]=b; D.fotos[j]=a; pintarDict(); };
     for(let i=0; i<Math.max(n, m); i++){
@@ -2817,6 +2888,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     if(m) card.append(lista);
     card.append(el("div",{class:"send"},
       el("button",{class:"btn primary",type:"button",disabled: m ? false : "",onclick:prepararVistaPrevia},"Ver vista previa"),
+      D.origen==="excel" && !m ? el("button",{class:"btn",type:"button",onclick:prepararVistaPrevia},"Seguir sin fotos (las agrego después)") : null,
       el("button",{class:"btn",type:"button",onclick:()=>{ D.paso="revisar"; pintarDict(); }},"Volver")),
       el("p",{class:"note",style:"margin:0"},"Todavía no se publica nada: primero verás cómo quedan."));
   }
@@ -2874,7 +2946,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       const nueva = el("input",{type:"file",accept:"image/*",hidden:""});
       nueva.onchange = async ()=>{ const f = nueva.files[0]; if(!f) return; toast("Cambiando la foto…"); try{ const ph = await processPhoto(f, modoGuardado()||"mejorar"); delete ph._blob; await S.db.doc("productos/"+p.id).update({ fotos:[ph] }); deletePhotos(p.fotos||[]); D.alertas = (D.alertas||[]).filter(x=>x!==p.id); toast("Foto cambiada"); }catch(e){ toast("No se pudo cambiar la foto: " + errText(e)); } };
       grid.append(el("div",{class:"prev-card"+(alerta?" alerta":"")},
-        el("div",{class:"ph"}, cover ? el("img",{src:src(cover.thumb||cover.full),alt:""}) : el("span",{class:"sinfoto"},"Sin foto: toca Cambiar foto"), el("span",{class:"price"+(p.precio==null?" none":"")}, p.precio==null ? "Consultar" : money(p.precio))),
+        el("div",{class:"ph"}, cover ? el("img",{src:src(cover.thumb||cover.full),alt:""}) : el("span",{class:"sinfoto"},"Sin foto: toca Poner foto"), el("span",{class:"price"+(p.precio==null?" none":"")}, p.precio==null ? "Consultar" : money(p.precio))),
         el("div",{class:"body"},
           alerta ? el("span",{class:"aviso"},"⚠️ ¿Esta foto es de este producto?") : null,
           p.marca ? el("span",{class:"marca-tag"},p.marca) : null,
