@@ -32,13 +32,30 @@ test.describe('REQ-008 Pago de pedidos con tarjeta', () => {
   test.skip(!TIENDA_COBROS, 'Define TEST_STORE_COBROS con una vitrina que tenga pagos con tarjeta activos');
 
   test('CP-013 El pedido ofrece pagar con tarjeta @REQ-008', async ({ page }) => {
-    await page.goto(`/?tienda=${TIENDA_COBROS}`);
-    const tarjeta = page.locator('#grid .card').filter({ has: page.getByRole('button', { name: '+ Agregar al pedido' }) })
+    // La tarjeta se ofrece a quien ve la tienda en inglés; en español la tienda de Perú ofrece Yape o Plin.
+    await page.goto(`/?tienda=${TIENDA_COBROS}&lang=en`);
+    const tarjeta = page.locator('#grid .card').filter({ has: page.getByRole('button', { name: /^\+ (Agregar|Add)/ }) })
       .filter({ has: page.locator('.price:not(.none)') }).first();
-    await tarjeta.getByRole('button', { name: '+ Agregar al pedido' }).click();
+    await tarjeta.getByRole('button', { name: /^\+ (Agregar|Add)/ }).click();
+    await page.locator('#cartbar').click();
+    const dialogo = page.getByRole('dialog', { name: 'My order' });
+    await expect(dialogo.getByRole('button', { name: 'Pay with card' })).toBeEnabled();
+    await expect(dialogo.getByRole('link', { name: 'Send order on WhatsApp' })).toBeVisible();
+  });
+});
+
+test.describe('REQ-040 Formas de pago según el idioma', () => {
+  const TIENDA = process.env.TEST_STORE ?? '';
+  test.skip(!TIENDA, 'Define TEST_STORE');
+
+  test('CP-117 En español el pedido ofrece Yape o Plin y no tarjeta @REQ-040', async ({ page }) => {
+    await page.goto(`/?tienda=${TIENDA}&lang=es`);
+    const tarjeta = page.locator('#grid .card').filter({ has: page.getByRole('button', { name: /^\+ (Agregar|Add)/ }) })
+      .filter({ has: page.locator('.price:not(.none)') }).first();
+    await tarjeta.getByRole('button', { name: /^\+ (Agregar|Add)/ }).click();
     await page.locator('#cartbar').click();
     const dialogo = page.getByRole('dialog', { name: 'Mi pedido' });
-    await expect(dialogo.getByRole('button', { name: 'Pagar con tarjeta' })).toBeEnabled();
-    await expect(dialogo.getByRole('link', { name: 'Enviar pedido por WhatsApp' })).toBeVisible();
+    await expect(dialogo.locator('.preview')).toContainText('Pago: Yape o Plin');
+    await expect(dialogo.getByRole('button', { name: 'Pagar con tarjeta' })).toHaveCount(0);
   });
 });

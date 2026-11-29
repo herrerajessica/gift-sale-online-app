@@ -47,4 +47,4 @@ export async function abrirPanelDuena(page: Page, user: string, pass: string) {
 
 /** Primera tarjeta que se puede agregar al pedido. */
 export const tarjetaConBoton = (page: Page) =>
-  page.locator('#grid .card').filter({ has: page.getByRole('button', { name: /Agregar al pedido|Add to order/ }) }).first();
+  page.locator('#grid .card').filter({ has: page.getByRole('button', { name: /^\+ (Agregar|Add)/ }) }).first();
