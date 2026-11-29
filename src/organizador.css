@@ -252,3 +252,9 @@
 .venta-agregar input{flex:1;min-width:0}
 .venta-total{display:flex;justify-content:space-between;align-items:baseline;font-size:17px;padding-top:4px;border-top:1px solid var(--line,#d9dee7)}
 .btn.tag.cargando{opacity:.7}
+/* Subir con Excel */
+.excel-pasos{margin:0;padding:0;list-style:none;counter-reset:paso;display:grid;gap:12px}
+.excel-pasos li{counter-increment:paso;display:grid;gap:6px;padding:12px 14px 14px 52px;position:relative;border:1px solid var(--line,#d9dee7);border-radius:14px;background:#fff}
+.excel-pasos li::before{content:counter(paso);position:absolute;left:14px;top:12px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#1d7a46;color:#fff;font-weight:800}
+.excel-pasos li span{color:var(--muted,#5a6478);font-size:14px}
+.excel-pasos .btn{justify-self:start;text-decoration:none}

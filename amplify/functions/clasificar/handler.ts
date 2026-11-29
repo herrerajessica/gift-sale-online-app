@@ -166,17 +166,33 @@ export const handler = async (event: EventoIA) => {
     const paths = event.arguments.paths;
     if (!paths?.length || paths.length > 20 || paths.some(p => !p?.startsWith('productos/'))) throw new Error('Envía entre 1 y 20 fotos de productos.');
     const imagenes = await Promise.all(paths.map(p => leerFoto(p!)));
+    // Cada foto va precedida de su número ("Foto 3:"): sin etiquetas, con muchas fotos el modelo se corría
+    // de posición y mezclaba productos o les cambiaba el nombre (un reloj en el grupo de collares, aretes llamados "espejuelos").
+    // Primero describe cada foto y después agrupa: así cada nombre sale de lo que se ve en esas fotos.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const contenido: any[] = imagenes.flatMap((bytes, i): any[] => [{ text: `Foto ${i}:` }, { image: { format: 'jpeg' as const, source: { bytes } } }]);
     const res = await bedrock.send(new ConverseCommand({
       modelId: process.env.MODEL_ID,
       messages: [{role:'user',content:[
-        ...imagenes.map(bytes=>({image:{format:'jpeg' as const,source:{bytes}}})),
-        {text:'Organiza estas fotos numeradas desde 0 en productos físicos individuales. Agrupa dos fotos SOLO si muestran claramente el MISMO artículo: el mismo diseño de colgante o dije, el mismo color y forma de la pieza, y si hay caja, la misma caja (mismo color y diseño). Ejemplos que SÍ van juntos: el mismo collar de frente y de cerca; el mismo collar dentro de su caja y la misma caja cerrada si se ve que es la misma. Ejemplos que NO van juntos: dos collares con colgantes distintos; un collar y una pulsera; dos cajas de distinto color o diseño; productos distintos de la misma marca. Ser de la misma marca (por ejemplo GUESS) o venir en caja no es razón para agrupar. Lo normal es que cada producto tenga entre 1 y 4 fotos; si un grupo te queda con más, revisa y sepáralo. Si una foto muestra solo una caja y no se sabe a cuál producto pertenece, déjala fuera. Ante la duda, sepáralas. El "nombre" es el del producto (collar, pulsera, reloj, aretes…), nunca el de la caja; si son aretes o una pulsera, no los llames collar. Devuelve SOLO JSON: [{"nombre":"nombre corto en español","indices":[0,2,5]}]. Cada índice puede aparecer una sola vez. Incluye grupos de una foto si claramente muestran un producto.'},
+        ...contenido,
+        {text:`Tienes ${imagenes.length} fotos numeradas de 0 a ${imagenes.length - 1} (el número va justo antes de cada foto). Organízalas en productos físicos individuales.
+
+Paso 1: describe cada foto en pocas palabras: qué producto es (reloj, collar, pulsera, aretes, cartera, clips…), su color y su detalle distintivo. Usa el número de la foto tal cual.
+Paso 2: agrupa. Dos fotos van juntas SOLO si muestran claramente el MISMO artículo: mismo tipo de producto, mismo color y mismo diseño (mismo dije o colgante; si hay caja, la misma caja). Un reloj nunca va con collares; aretes nunca con pulseras. Ser de la misma marca (GUESS, Kate Spade, Juicy) o venir en caja no es razón para agrupar. Lo normal es 1 a 4 fotos por producto. Si una foto muestra solo una caja y no se sabe a qué producto pertenece, déjala fuera. Ante la duda, sepáralas.
+El "nombre" es el del producto que se ve en ESAS fotos (según tu descripción del paso 1), en español de Perú y corto, con su color si ayuda: "Reloj lila cuadrado", "Collar con dije de cruz", "Aretes dorados", "Pulsera con charms". Nunca el nombre de la caja.
+
+Devuelve SOLO este JSON:
+{"fotos":[{"i":0,"ve":"reloj lila de correa de silicona"}],"grupos":[{"nombre":"Reloj lila cuadrado","indices":[0,2]}]}
+Cada índice puede aparecer en un solo grupo. Incluye grupos de una sola foto si muestran un producto.`},
       ]}],
       inferenceConfig:{maxTokens:8000,temperature:0},
     }));
     const texto=(res.output?.message?.content??[]).map(c=>'text' in c?c.text:'').join('');
     let arr: unknown[] = [];
-    const leido = leerArreglo(texto); if (Array.isArray(leido)) arr = leido;
+    // Formato nuevo: {"fotos":[...],"grupos":[...]}. Se aceptan también un arreglo suelto de grupos.
+    const ig = texto.indexOf('"grupos"');
+    if (ig >= 0) { const leido = leerArreglo(texto.slice(ig)); if (Array.isArray(leido)) arr = leido; }
+    if (!arr.length) { const leido = leerArreglo(texto); if (Array.isArray(leido)) arr = leido.filter((g) => g && typeof g === 'object' && 'indices' in (g as object)); }
     // Respuesta cortada o mal formada (pasa con muchas fotos): se rescatan los grupos que sí llegaron completos.
     if(!arr.length){
       arr=[...texto.matchAll(/\{[^{}]*"indices"\s*:\s*\[[\d,\s]*\][^{}]*\}/g)].flatMap(m=>{try{return [JSON.parse(m[0])];}catch{return [];}});
@@ -195,7 +211,8 @@ export const handler = async (event: EventoIA) => {
     messages: [{
       role: 'user',
       content: [
-        ...imagenes.map((bytes) => ({ image: { format: 'jpeg' as const, source: { bytes } } })),
+        // Número antes de cada foto, para que "i" no se corra de posición.
+        ...imagenes.flatMap((bytes, i): any[] => [{ text: `Foto ${i}:` }, { image: { format: 'jpeg' as const, source: { bytes } } }]),
         { text: prompt(paths.length, event.arguments.idioma === 'en', event.arguments.rubro) },
       ],
     }],
