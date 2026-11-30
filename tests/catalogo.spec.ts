@@ -28,9 +28,9 @@ test.describe('REQ-004 Pedido por WhatsApp', () => {
 
   test('CP-006 Armar pedido y generar mensaje @REQ-004', async ({ page }) => {
     await page.goto(`/?tienda=${TIENDA}`);
-    const primera = page.locator('#grid .card').filter({ has: page.getByRole('button', { name: '+ Agregar al pedido' }) }).first();
+    const primera = page.locator('#grid .card').filter({ has: page.getByRole('button', { name: /^\+ (Agregar|Add)/ }) }).first();
     const nombre = (await primera.locator('.name').innerText()).trim();
-    await primera.getByRole('button', { name: '+ Agregar al pedido' }).click();
+    await primera.getByRole('button', { name: /^\+ (Agregar|Add)/ }).click();
     await page.locator('#cartbar').click();
     const dialogo = page.getByRole('dialog', { name: 'Mi pedido' });
     await expect(dialogo).toBeVisible();

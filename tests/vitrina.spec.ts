@@ -39,7 +39,7 @@ test.describe('REQ-026 Código de cada producto', () => {
     await abrirTienda(page, A.tienda);
     const card = tarjetaConBoton(page);
     const cod = await card.locator('.cod-tag').innerText();
-    await card.getByRole('button', { name: /Agregar al pedido|Add to order/ }).click();
+    await card.getByRole('button', { name: /^\+ (Agregar|Add)/ }).click();
     await page.locator('#cartbar').click();
     const dialogo = page.getByRole('dialog', { name: /Mi pedido|My order/ });
     await expect(dialogo.locator('.preview')).toContainText(cod);

@@ -8,9 +8,9 @@ test.describe('REQ-009 Pago con Yape (QR)', () => {
 
   test('CP-016 El cliente ve el QR, el número y el monto en soles @REQ-009', async ({ page }) => {
     await page.goto(`/?tienda=${TIENDA_YAPE}`);
-    const tarjeta = page.locator('#grid .card').filter({ has: page.getByRole('button', { name: '+ Agregar al pedido' }) })
+    const tarjeta = page.locator('#grid .card').filter({ has: page.getByRole('button', { name: /^\+ (Agregar|Add)/ }) })
       .filter({ has: page.locator('.price:not(.none)') }).first();
-    await tarjeta.getByRole('button', { name: '+ Agregar al pedido' }).click();
+    await tarjeta.getByRole('button', { name: /^\+ (Agregar|Add)/ }).click();
     await page.locator('#cartbar').click();
     const yape = page.getByRole('button', { name: 'Pagar con Yape' });
     await page.waitForTimeout(500);
@@ -23,9 +23,9 @@ test.describe('REQ-009 Pago con Yape (QR)', () => {
 
   test('CP-017 El nombre es obligatorio para enviar el pedido @REQ-009', async ({ page }) => {
     await page.goto(`/?tienda=${TIENDA_YAPE}`);
-    const tarjeta = page.locator('#grid .card').filter({ has: page.getByRole('button', { name: '+ Agregar al pedido' }) })
+    const tarjeta = page.locator('#grid .card').filter({ has: page.getByRole('button', { name: /^\+ (Agregar|Add)/ }) })
       .filter({ has: page.locator('.price:not(.none)') }).first();
-    await tarjeta.getByRole('button', { name: '+ Agregar al pedido' }).click();
+    await tarjeta.getByRole('button', { name: /^\+ (Agregar|Add)/ }).click();
     await page.locator('#cartbar').click();
     const yape = page.getByRole('button', { name: 'Pagar con Yape' });
     await page.waitForTimeout(500);
