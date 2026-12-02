@@ -196,6 +196,13 @@ main:not(.con-tabs) [data-sec="clientes"]{display:none!important}
 .cuenta-datos{border-top:1px solid var(--line);padding-top:10px}.cuenta-datos[open]{display:grid;gap:10px}.cuenta-datos summary{cursor:pointer;font-weight:700}
 .check{display:flex;gap:8px;align-items:flex-start;font-size:14px}
 main.con-tabs:not([data-tab="confianza"]) [data-sec="confianza"]{display:none!important}
+main.con-tabs:not([data-tab="compartir"]) [data-sec="compartir"]{display:none!important}
+/* El recuadro de tiendas de confianza tiene su propio display en celular: se oculta igual fuera de su pestaña */
+main.con-tabs:not([data-tab="confianza"]) #confBox{display:none!important}
+main.con-tabs:not([data-tab="compartir"]) #storeBanner{display:none!important}
+main.con-tabs #storeBanner{margin-top:0;margin-bottom:16px}
+/* Vendedora sin productos: solo las formas de subir (sin buscador, herramientas ni el aviso de vitrina vacía) */
+main.sin-productos .herramientas,main.sin-productos .tools,main.sin-productos #empty,main.sin-productos #count{display:none!important}
 main.con-tabs:not([data-tab="plan"]) [data-sec="plan"]{display:none!important}
 main.con-tabs:not([data-tab="datos"]) [data-sec="datos"]{display:none!important}
 main.con-tabs .pedidos > summary{pointer-events:none;list-style:none}main.con-tabs .pedidos > summary::-webkit-details-marker{display:none}
@@ -835,7 +842,19 @@ body.vista-cliente .grupo-link{border-radius:999px}
     <div class="actions" style="justify-content:space-between"><button class="btn" type="button" id="obOtra" data-en="Use another account">Usar otra cuenta</button><button class="btn primary" type="submit" id="obBtn">Crear vitrina</button></div>
   </form>
 
-  <section class="banner" id="storeBanner" hidden>
+
+  <!-- Pestañas de la vendedora: cada parte de su tienda en su propia hoja -->
+  <nav class="vtabs" id="vtabs" hidden aria-label="Secciones de tu tienda">
+    <button type="button" data-tab="productos">Productos <span class="vt-n" id="vtN-productos"></span></button>
+    <button type="button" data-tab="compartir">Compartir mi tienda <span class="vt-n" id="vtN-compartir"></span></button>
+    <button type="button" data-tab="pedidos">Pedidos <span class="vt-n" id="vtN-pedidos"></span></button>
+    <button type="button" data-tab="clientes">Clientes <span class="vt-n" id="vtN-clientes"></span></button>
+    <button type="button" data-tab="confianza">Tiendas de confianza <span class="vt-n" id="vtN-confianza"></span></button>
+    <button type="button" data-tab="plan">Plan y cobros <span class="vt-n" id="vtN-plan"></span></button>
+    <button type="button" data-tab="datos">Datos de la tienda</button>
+  </nav>
+
+  <section class="banner" id="storeBanner" data-sec="compartir" hidden>
     <span class="pill" id="bannerPill"></span>
     <span id="bannerText" style="flex:1;min-width:0"></span>
     <span class="copy" id="bannerLink"></span>
@@ -844,16 +863,6 @@ body.vista-cliente .grupo-link{border-radius:999px}
     <button class="btn" type="button" id="copyLink">Copiar enlace</button>
     <a class="btn" id="viewStore" target="_blank" rel="noopener" style="text-decoration:none">Ver como cliente</a>
   </section>
-
-  <!-- Pestañas de la vendedora: cada parte de su tienda en su propia hoja -->
-  <nav class="vtabs" id="vtabs" hidden aria-label="Secciones de tu tienda">
-    <button type="button" data-tab="productos">Productos <span class="vt-n" id="vtN-productos"></span></button>
-    <button type="button" data-tab="pedidos">Pedidos <span class="vt-n" id="vtN-pedidos"></span></button>
-    <button type="button" data-tab="clientes">Clientes <span class="vt-n" id="vtN-clientes"></span></button>
-    <button type="button" data-tab="confianza">Tiendas de confianza <span class="vt-n" id="vtN-confianza"></span></button>
-    <button type="button" data-tab="plan">Plan y cobros <span class="vt-n" id="vtN-plan"></span></button>
-    <button type="button" data-tab="datos">Datos de la tienda</button>
-  </nav>
 
   <p class="vt-aviso" id="planAviso" data-sec="productos" hidden></p>
   <section class="compartidos-aviso" id="compAviso" data-sec="productos" hidden aria-live="polite"></section>

@@ -12,7 +12,7 @@ test.describe('REQ-001 Inicio de sesión de la vendedora', () => {
     await login.abrir();
     await login.login(USER, PASS);
     await expect(page.getByRole('heading', { name: /Cómo quieres subir tus productos/ })).toBeVisible();
-    await expect(page.locator('#storeBanner')).toBeVisible();
+    await expect(page.getByRole('tab', { name: /Compartir mi tienda/ })).toBeVisible();
   });
 
   test('CP-002 Login con contraseña incorrecta @REQ-001', async ({ page }) => {

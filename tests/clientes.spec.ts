@@ -38,6 +38,7 @@ test.describe('REQ-036 Compartir la tienda (botón y código QR)', () => {
   test('CP-106 La vendedora abre el código QR de su tienda @REQ-036', async ({ page }) => {
     test.skip(!A.user && !enVistaPrevia, 'Define TEST_USER y TEST_PASSWORD');
     await entrar(page, A.user, A.pass);
+    await irPestana(page, /Compartir mi tienda/);
     await expect(page.getByRole('button', { name: 'Compartir mi tienda' })).toBeVisible();
     await page.getByRole('button', { name: 'Código QR' }).click();
     const dialogo = page.getByRole('dialog', { name: 'Código QR de tu tienda' });

@@ -912,6 +912,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     }
     const n = S.products.length;
     if(S.canEdit) marcarTab("productos", n, false); else pintarPortada();
+    document.querySelector("main").classList.toggle("sin-productos", !!(S.canEdit && S.loaded && !n));
     $("count").textContent = n ? (list.length===n ? tx(`${n} productos`,`${n} products`) : tx(`${list.length} de ${n} productos`,`${list.length} of ${n} products`)) : "";
     const empty=$("empty");
     if(S.loaded && !n){ empty.hidden=false; $("emptyTitle").textContent = S.canEdit ? "Tu vitrina está vacía" : tx("Pronto habrá productos aquí","Products coming soon"); $("emptyText").textContent = S.canEdit ? "Arrastra todas tus fotos al recuadro de arriba. Cada foto se convierte en un producto listo para vender, y después le pones nombre y precio." : tx("Esta tienda todavía no ha publicado productos. Vuelve en un rato.","This store hasn't published any products yet. Check back soon."); }
@@ -2441,7 +2442,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
   }
 
   // ---------- Pestañas de la vendedora ----------
-  const TABS = ["productos","pedidos","clientes","confianza","plan","datos"], TAB_KEY = "vitrina-tab";
+  const TABS = ["productos","compartir","pedidos","clientes","confianza","plan","datos"], TAB_KEY = "vitrina-tab";
   function irTab(tab, guardar = true){
     if(!TABS.includes(tab)) tab = "productos";
     const main = document.querySelector("main"); main.dataset.tab = tab;
