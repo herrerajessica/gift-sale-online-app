@@ -1,17 +1,17 @@
 import { test, expect } from '@playwright/test';
 import { A, entrar, irPestana, enVistaPrevia } from './support/app';
 
-const PESTANAS = ['Productos', 'Pedidos', 'Tiendas de confianza', 'Plan y cobros', 'Datos de la tienda'];
+const PESTANAS = ['Productos', 'Compartir mi tienda', 'Pedidos', 'Tiendas de confianza', 'Plan y cobros', 'Datos de la tienda'];
 
 test.describe('REQ-027 Panel de la vendedora por pestañas', () => {
   test.skip(!enVistaPrevia && (!A.user || !A.pass), 'Define TEST_USER y TEST_PASSWORD');
   test.beforeEach(async ({ page }) => { await entrar(page, A.user, A.pass); });
 
-  test('CP-067 Se ven las 5 pestañas y abre en Productos @REQ-027', async ({ page }) => {
+  test('CP-067 Se ven las pestañas y abre en Productos @REQ-027', async ({ page }) => {
     for (const n of PESTANAS) await expect(page.getByRole('tab', { name: new RegExp(n) })).toBeVisible();
     await expect(page.getByRole('tab', { name: /Productos/ })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('heading', { name: /Cómo quieres subir tus productos/ })).toBeVisible();
-    await expect(page.locator('#storeBanner')).toBeVisible();
+    await expect(page.locator('#storeBanner')).toBeHidden();           // el enlace y el QR están en "Compartir mi tienda"
   });
 
   test('CP-068 Cada pestaña muestra solo lo suyo @REQ-027', async ({ page }) => {
@@ -29,7 +29,26 @@ test.describe('REQ-027 Panel de la vendedora por pestañas', () => {
     await expect(page.locator('#planBox')).toBeHidden();
     await irPestana(page, /Productos/);
     await expect(subir).toBeVisible();
-    await expect(page.locator('#storeBanner')).toBeVisible();          // el enlace queda arriba en todas
+    await expect(page.locator('#storeBanner')).toBeHidden();
+    await irPestana(page, /Compartir mi tienda/);
+    await expect(page.locator('#storeBanner')).toBeVisible();
+    await expect(subir).toBeHidden();
+  });
+
+  test('CP-118 En el celular, Productos muestra solo las formas de subir y Compartir tiene el enlace y el QR @REQ-041', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await irPestana(page, /Productos/);
+    await expect(page.getByRole('heading', { name: /Cómo quieres subir tus productos/ })).toBeVisible();
+    await expect(page.locator('#storeBanner')).toBeHidden();
+    await expect(page.locator('#confBox')).toBeHidden();
+    await irPestana(page, /Compartir mi tienda/);
+    const b = page.locator('#storeBanner');
+    for (const n of ['Compartir mi tienda', 'Código QR', 'Copiar enlace']) await expect(b.getByRole('button', { name: n })).toBeVisible();
+    await expect(b.getByRole('link', { name: 'Ver como cliente' })).toBeVisible();
+    await expect(page.locator('#bannerLink')).toContainText('showroomcito');
+    await irPestana(page, /Tiendas de confianza/);
+    await expect(page.locator('#confBox')).toBeVisible();
+    await expect(page.locator('#storeBanner')).toBeHidden();
   });
 
   test('CP-069 Recuerda la última pestaña al volver @REQ-027', async ({ page }) => {
