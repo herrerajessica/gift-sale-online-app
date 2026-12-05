@@ -68,12 +68,14 @@ async function armarCatalogo(event: Evento): Promise<{ res: Record<string, unkno
   // Productos de tiendas de confianza: fotos, cantidad y disponibilidad salen del original.
   // Si el original ya no se puede revender, no se muestra. El cliente nunca ve de qué tienda viene.
   const copias = await resolverCopias(slug, crudos);
+  const esCopia = new Set<string>();
   for (const c of crudos) {
     let p = c;
     if (c.origenId) {
       const o = copias.get(String(c.id));
       if (!o) continue;
       p = { ...c, stock: o.stock, fotosFull: o.fotosFull, fotosThumb: o.fotosThumb };
+      esCopia.add(String(c.id));
     }
     productos.push({
       id: p.id, codigo: c.codigo || '', nombre: p.nombre, trNombre: p.trNombre || '', trDescripcion: p.trDescripcion || '', marca: p.marca || '',
@@ -89,8 +91,13 @@ async function armarCatalogo(event: Evento): Promise<{ res: Record<string, unkno
   const plan = planVigente(t);
   const limite = PLANES[plan].limite;
   productos.sort((a, b) => Number(b.creado) - Number(a.creado));
-  const fueraDelPlan = limite == null ? 0 : Math.max(0, productos.length - limite);
-  const visibles = limite == null ? productos : productos.slice(0, limite);
+  // El límite del plan es para los productos propios: los de tiendas de confianza (revendidos) se muestran todos.
+  let propios = 0, fueraDelPlan = 0;
+  const visibles = limite == null ? productos : productos.filter((p) => {
+    if (esCopia.has(String(p.id))) return true;
+    if (++propios <= limite) return true;
+    fueraDelPlan++; return false;
+  });
 
   return { t, res: {
     estado,
