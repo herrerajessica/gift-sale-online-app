@@ -17,6 +17,7 @@ test.describe('REQ-042 Compartir todos, por categoría o uno por uno, eligiendo 
     await boton.click();
     const dlg = page.getByRole('dialog', { name: 'Compartir con tiendas de confianza' });
     await expect(dlg).toBeVisible();
+    test.skip(await dlg.getByText('Primero conecta una tienda').isVisible(), 'La cuenta de prueba no tiene tiendas de confianza');
     for (const t of ['Todos mis productos', 'Por categoría', 'Elegir uno por uno']) await expect(dlg.getByText(t)).toBeVisible();
     await expect(dlg.locator('.comp-quien input[type=checkbox]').first()).toBeChecked();
     await dlg.getByText('Por categoría').click();
