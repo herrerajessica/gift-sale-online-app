@@ -41,6 +41,14 @@ export const TIPOS: [string, string][] = [
   ['Crema', 'Perfumes y belleza'],
   ['Maquillaje', 'Perfumes y belleza'],
   ['Cuidado de piel', 'Perfumes y belleza'],
+  ['Medias', 'Ropa'],
+  ['Sombrero', 'Accesorios'],
+  ['Juguete', 'Juguetes'],
+  ['Peluche', 'Juguetes'],
+  ['Audífonos', 'Electrónica'],
+  ['Accesorio de celular', 'Electrónica'],
+  ['Decoración', 'Hogar'],
+  ['Cocina y mesa', 'Hogar'],
 ];
 export const RUBROS: Record<string, string[]> = {
   moda: ['Ropa', 'Zapatos', 'Carteras y bolsos', 'Accesorios', 'Relojes y joyería'],

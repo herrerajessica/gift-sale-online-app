@@ -216,6 +216,8 @@ main.con-tabs .pedidos > summary{pointer-events:none;list-style:none}main.con-ta
 .status.oculto{color:var(--muted);border:1.5px dashed currentColor}
 .card.oculto .ph img{opacity:.45}
 .status.apartado{color:var(--hold);border:1.5px solid currentColor}
+.outlet-tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#fff;background:#b42318;padding:2px 7px;border-radius:999px}
+.chip.outlet{border-color:#b42318;color:#b42318}.chip.outlet[aria-pressed="true"]{background:#b42318;color:#fff}
 .multi{position:absolute;left:8px;top:8px;font-family:var(--mono);font-size:11px;background:rgb(20 33 61 / .72);color:#fff;padding:2px 6px;border-radius:4px}
 .check{position:absolute;left:8px;top:8px;width:26px;height:26px;border-radius:7px;border:2px solid #fff;background:rgb(20 33 61 / .35);display:grid;place-items:center;color:#fff;font-weight:800}
 .card.sel .check{background:var(--accent);border-color:var(--accent)}
@@ -878,6 +880,7 @@ body.vista-cliente .grupo-link{border-radius:999px}
     <span class="pill conf">Tiendas de confianza</span>
     <span id="confText" style="flex:1;min-width:0">Comparte productos con vendedoras de confianza y revende los suyos como tuyos.</span>
     <button class="btn" type="button" id="confBtn">Abrir</button>
+    <button class="btn" type="button" id="confShare" hidden>Compartir productos</button>
   </section>
 
   <p class="vt-vacio" id="pedidosVacio" data-sec="pedidos" hidden>Todavía no tienes pedidos en línea. Cuando un cliente pague con tarjeta o te envíe su pago con Yape desde tu tienda, aparecerá aquí para que lo confirmes y lo marques como entregado.</p>
@@ -1058,6 +1061,7 @@ body.vista-cliente .grupo-link{border-radius:999px}
     <select id="bulkCond" aria-label="Condición para seleccionados"><option value="">Condición…</option><option value="nuevo_etiqueta">Nuevo con etiqueta</option><option value="nuevo">Nuevo sin etiqueta</option><option value="caja_abierta">Caja abierta</option><option value="como_nuevo">Usado como nuevo</option><option value="usado">Usado</option></select>
     <input id="bulkOferta" inputmode="decimal" placeholder="Oferta %" aria-label="Porcentaje de oferta para seleccionados" title="Descuento por tiempo: el precio normal vuelve solo cuando vence">
     <select id="bulkOfertaHasta" aria-label="Hasta cuándo dura la oferta"><option value="hoy">hasta hoy</option><option value="domingo">hasta el domingo</option><option value="7" selected>por 7 días</option><option value="30">por 30 días</option><option value="quitar">Quitar oferta</option></select>
+    <select id="bulkOutlet" aria-label="Outlet para seleccionados"><option value="">Outlet…</option><option value="si">Marcar como Outlet</option><option value="no">Quitar Outlet</option></select>
     <select id="bulkPub" aria-label="Público para seleccionados"><option value="">Para…</option><option>Mujer</option><option>Hombre</option><option>Niños</option><option>Unisex</option></select>
     <button class="btn primary" id="bulkApply">Aplicar</button>
     <button class="btn" id="bulkTabla">Editar en tabla</button>

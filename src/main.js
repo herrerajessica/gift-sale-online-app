@@ -481,7 +481,7 @@ import { RUBROS, TIPOS, tiposDe, categoriaDeTipo, prefijoDeTipo, tipoDeTexto, ma
           for(let intento=0; intento<3 && !visual.nombre && !visual.descripcion; intento++){
             if(intento) await new Promise(r=>setTimeout(r, 1500*intento));
             try{
-              const r=await ai.json('',{images:fotos.slice(0,3).map(f=>f.thumb),idioma:esUS()?'en':'es',rubro:rubroActual()});
+              const r=await ai.json('',{images:fotos.slice(0,4).map(f=>f.thumb),idioma:esUS()?'en':'es',rubro:rubroActual(),grupo:fotos.length>1});
               // Primero las fotos del producto; las que solo muestran la caja quedan al final (de ahí solo se toma la marca).
               const esCaja = x=>/^(caja|estuche|empaque|bolsa de regalo|box)\b/i.test(String(x&&x.nombre||''));
               const lect = (Array.isArray(r)?r:[]).sort((a,b)=>(esCaja(a)-esCaja(b))||((a.i||0)-(b.i||0)));
@@ -826,7 +826,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
   function filtrar(){
     const q = S.q.toLowerCase(), cod = normCodigo(S.q);
     if(cod) return S.products.filter(p => normCodigo(codigoDe(p)) === cod);
-    return S.products.filter(p => (!S.cat || p.categoria===S.cat) && (!S.pub || p.publico===S.pub || (S.pub!=="Niños" && p.publico==="Unisex")) && (!q || ((p.codigo||"")+" "+(p.codigo||"").replace("-","")+" "+(p.tipo||"")+" "+p.nombre+" "+(p.trNombre||"")+" "+(p.trDescripcion||"")+" "+(p.marca||"")+" "+(p.talla?"talla size "+p.talla:"")+" "+(p.categoria||"")+" "+catTxt(p.categoria||"")+" "+(p.publico||"")+" "+pubTxt(p.publico||"")+" "+condTxt(p.condicion)+" "+(p.descripcion||"")).toLowerCase().includes(q)));
+    return S.products.filter(p => (!S.cat || p.categoria===S.cat) && (!S.outlet || p.outlet) && (!S.pub || p.publico===S.pub || (S.pub!=="Niños" && p.publico==="Unisex")) && (!q || ((p.codigo||"")+" "+(p.codigo||"").replace("-","")+" "+(p.tipo||"")+" "+p.nombre+" "+(p.trNombre||"")+" "+(p.trDescripcion||"")+" "+(p.marca||"")+" "+(p.talla?"talla size "+p.talla:"")+" "+(p.categoria||"")+" "+catTxt(p.categoria||"")+" "+(p.publico||"")+" "+pubTxt(p.publico||"")+" "+condTxt(p.condicion)+" "+(p.descripcion||"")).toLowerCase().includes(q)));
   }
   function renderCats(){
     const counts = {}; S.products.forEach(p=>{ if(p.categoria) counts[p.categoria]=(counts[p.categoria]||0)+1; });
@@ -834,8 +834,12 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const cats = Object.keys(counts).sort((a,b)=>order(a)-order(b) || a.localeCompare(b,"es"));
     const pubs = PUBLICOS.filter(x=>x!=="Unisex" && S.products.some(p=>p.publico===x));
     const box=$("cats"); box.textContent="";
-    if(cats.length){
-      box.append(el("button",{class:"chip","aria-pressed":String(!S.cat),onclick:()=>{S.cat="";render();}},tx("Todo","All")));
+    // Outlet es un atributo del producto (no una categoría): su propio botón, que se combina con la categoría.
+    const nOutlet = S.products.filter(p=>p.outlet).length;
+    if(!nOutlet) S.outlet = false;
+    if(cats.length || nOutlet){
+      box.append(el("button",{class:"chip","aria-pressed":String(!S.cat && !S.outlet),onclick:()=>{S.cat="";S.outlet=false;render();}},tx("Todo","All")));
+      if(nOutlet) box.append(el("button",{class:"chip outlet","aria-pressed":String(!!S.outlet),onclick:()=>{S.outlet=!S.outlet;render();}},"🏷️ Outlet ", el("span",{class:"cn"},String(nOutlet))));
       cats.forEach(c=>box.append(el("button",{class:"chip","aria-pressed":String(S.cat===c),onclick:()=>{S.cat=S.cat===c?"":c;render();}}, catTxt(c)+" ", el("span",{class:"cn"},String(counts[c])))));
     }
     const pb=$("pubs"); pb.textContent="";
@@ -858,7 +862,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     for(const p of list){
       const cover = p.fotos && p.fotos[0];
       const st = p.estado||"disponible";
-      const card = el("div",{class:"card "+st+(p.stock===0?" agotado":"")+(S.sel.has(p.id)?" sel":"")});
+      const card = el("div",{class:"card "+st+(p.stock===0?" agotado":"")+(S.sel.has(p.id)?" sel":""),"data-id":p.id});
       // Los grupos para juntar solo se ven en "Modo juntar"; al seleccionar para editar o borrar no aparecen.
       const grupoUnion=S.selecting&&S.juntando?gruposUnion.propietario(p.id):null;
       if(S.selecting&&S.juntando&&S.pendienteJuntar===p.id) card.classList.add('juntar-elegida');
@@ -898,13 +902,13 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       const ic = S.canEdit && esCopia(p) ? infoCopia(p) : null;
       const ps = ic ? { ...p, stock: ic.stock } : p;
       if(!S.canEdit) open.append(ph, el("div",{class:"info"},
-        (p.marca || p.codigo) ? el("span",{class:"tags-row"}, p.marca ? el("span",{class:"marca-tag"},p.marca) : null, codTag(p)) : null,
+        (p.marca || p.codigo || p.outlet) ? el("span",{class:"tags-row"}, p.outlet ? el("span",{class:"outlet-tag"},"Outlet") : null, p.marca ? el("span",{class:"marca-tag"},p.marca) : null, codTag(p)) : null,
         el("span",{class:"name"},nom(p)||tx("Sin nombre","Untitled")),
         of ? el("span",{class:"oferta-hasta"}, textoOferta(of)) : null,
         (p.condicion || p.talla) ? el("span",{class:"chips-fila"}, p.condicion ? el("span",{class:"cond-tag cond-"+p.condicion}, condTxt(p.condicion)) : null, p.talla ? el("span",{class:"talla-tag"}, tx("Talla ","Size ")+p.talla) : null) : null,
         contado!=null ? el("span",{class:"contado"}, `S/ ${contado.toLocaleString("es-PE")} ` + tx("con Yape o efectivo","with Yape or cash")) : null,
         stockTxt(ps) ? el("span",{class:"stockpill"}, stockTxt(ps)) : null));
-      else open.append(ph, el("div",{class:"info",style:"padding-bottom:0"}, contado!=null ? el("span",{class:"contado"}, `S/ ${contado.toLocaleString("es-PE")} ` + tx("con Yape o efectivo","with Yape or cash")) : null, (p.marca || p.codigo) ? el("span",{class:"tags-row"}, p.marca ? el("span",{class:"marca-tag"},p.marca) : null, codTag(p)) : null, el("span",{class:"name"},nom(p)||tx("Sin nombre","Untitled")), of ? el("span",{class:"oferta-hasta"}, textoOferta(of)) : null, p.condicion ? el("span",{class:"cond-tag cond-"+p.condicion}, condTxt(p.condicion)) : null, S.canEdit ? etiquetaConf(p) : null, el("span",{class:"meta"}, el("span",null,[catTxt(p.categoria), p.talla ? tx("Talla ","Size ")+p.talla : ""].filter(Boolean).join(" · ")), el("span",null,pubTxt(p.publico||""))), S.canEdit && p.costo!=null && !esCopia(p) ? el("span",{class:"costo"}, `Costo ${usd(p.costo)}`+(p.precio!=null && costoMon(p.costo) ? ` · margen ${Math.round((p.precio/costoMon(p.costo)-1)*100)} %` : "")) : null, ic && ic.precioReventa!=null ? el("span",{class:"costo"}, `Te cuesta ${money(ic.precioReventa)}` + (p.precio!=null ? ` · ganas ${money(p.precio - ic.precioReventa)}` : "")) : null, stockTxt(ps) ? el("span",{class:"stockpill"+(S.canEdit && ps.stock>3?" ok":"")}, stockTxt(ps)) : null));
+      else open.append(ph, el("div",{class:"info",style:"padding-bottom:0"}, contado!=null ? el("span",{class:"contado"}, `S/ ${contado.toLocaleString("es-PE")} ` + tx("con Yape o efectivo","with Yape or cash")) : null, (p.marca || p.codigo || p.outlet) ? el("span",{class:"tags-row"}, p.outlet ? el("span",{class:"outlet-tag"},"Outlet") : null, p.marca ? el("span",{class:"marca-tag"},p.marca) : null, codTag(p)) : null, el("span",{class:"name"},nom(p)||tx("Sin nombre","Untitled")), of ? el("span",{class:"oferta-hasta"}, textoOferta(of)) : null, p.condicion ? el("span",{class:"cond-tag cond-"+p.condicion}, condTxt(p.condicion)) : null, S.canEdit ? etiquetaConf(p) : null, el("span",{class:"meta"}, el("span",null,[catTxt(p.categoria), p.talla ? tx("Talla ","Size ")+p.talla : ""].filter(Boolean).join(" · ")), el("span",null,pubTxt(p.publico||""))), S.canEdit && p.costo!=null && !esCopia(p) ? el("span",{class:"costo"}, `Costo ${usd(p.costo)}`+(p.precio!=null && costoMon(p.costo) ? ` · margen ${Math.round((p.precio/costoMon(p.costo)-1)*100)} %` : "")) : null, ic && ic.precioReventa!=null ? el("span",{class:"costo"}, `Te cuesta ${money(ic.precioReventa)}` + (p.precio!=null ? ` · ganas ${money(p.precio - ic.precioReventa)}` : "")) : null, stockTxt(ps) ? el("span",{class:"stockpill"+(S.canEdit && ps.stock>3?" ok":"")}, stockTxt(ps)) : null));
       card.append(open);
       if(!S.selecting && !S.canEdit) card.append(el("div",{class:"info card-pie"}, addButton(p)));
       if(!S.selecting && S.canEdit) card.append(botonVendi(p));
@@ -1008,13 +1012,13 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
   $("bulkAll").onclick = ()=>{ const ids=filtered().filter(p=>!p.unidoA&&(!gruposUnion.propietario(p.id)||gruposUnion.propietario(p.id).id===gruposUnion.activo)).map(p=>p.id); const all=ids.every(id=>S.sel.has(id)); ids.forEach(id=>all?S.sel.delete(id):S.sel.add(id)); render(); };
   async function runPool(ids, fn){ let i=0, fails=0; await Promise.all(Array.from({length:Math.min(4,ids.length)},async()=>{ while(i<ids.length){ const id=ids[i++]; try{ await fn(id); }catch(e){ fails++; } } })); return fails; }
   $("bulkApply").onclick = async ()=>{
-    const patch={}; const pv=$("bulkPrice").value.trim(), cv=$("bulkCat").value.trim(), sv=$("bulkStatus").value, pb=$("bulkPub").value, mv=$("bulkMarca").value.trim(), qv=$("bulkStock").value.trim(), cdv=$("bulkCond").value, mg=parseMargen($("bulkMargen").value);
-    if(pv) patch.precio=parsePrice(pv); if(cv) patch.categoria=cv; if(sv) patch.estado=sv; if(pb) patch.publico=pb; if(mv) patch.marca=mv; if(qv) patch.stock=parseStock(qv); if(cdv) patch.condicion=cdv;
+    const patch={}; const pv=$("bulkPrice").value.trim(), cv=$("bulkCat").value.trim(), sv=$("bulkStatus").value, pb=$("bulkPub").value, mv=$("bulkMarca").value.trim(), qv=$("bulkStock").value.trim(), cdv=$("bulkCond").value, olv=$("bulkOutlet").value, mg=parseMargen($("bulkMargen").value);
+    if(pv) patch.precio=parsePrice(pv); if(cv) patch.categoria=cv; if(sv) patch.estado=sv; if(pb) patch.publico=pb; if(mv) patch.marca=mv; if(qv) patch.stock=parseStock(qv); if(cdv) patch.condicion=cdv; if(olv) patch.outlet = olv==="si";
     // Oferta por tiempo: % sobre el precio normal de cada producto, o quitarla
     const ofv = $("bulkOfertaHasta").value, ofPct = parseMargen($("bulkOferta").value), quitarOf = ofv==="quitar";
     if(ofPct!=null && !(ofPct > 0 && ofPct < 100)){ toast("La oferta debe ser un porcentaje entre 1 y 99"); return; }
     const hayOferta = quitarOf || ofPct!=null, hastaOf = hayOferta && !quitarOf ? hastaOferta(ofv) : null;
-    if(!Object.keys(patch).length && mg==null && !hayOferta){ toast("Escribe un precio, margen, oferta, marca, cantidad o categoría, o elige un estado o una condición"); return; }
+    if(!Object.keys(patch).length && mg==null && !hayOferta){ toast("Escribe un precio, margen, oferta, marca, cantidad o categoría, o elige un estado, una condición u Outlet"); return; }
     if(pv && mg!=null){ toast("Usa precio fijo o margen, no los dos"); return; }
     const ids=[...S.sel]; $("bulkApply").disabled=true;
     let sinCosto = 0, sinPrecio = 0;
@@ -1062,7 +1066,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
   $("bulkUnshare").onclick = async ()=>{
     const ids = [...S.sel].filter(id=>{ const p=S.products.find(x=>x.id===id); return p && p.compartido && !esCopia(p); });
     if(!ids.length){ toast("Ninguno de los seleccionados está compartido"); return; }
-    const fails = await runPool(ids, id=>S.db.doc("productos/"+id).update({ compartido:false }));
+    const fails = await runPool(ids, id=>S.db.doc("productos/"+id).update({ compartido:false, compartidoCon:[] }));
     toast(fails ? `${fails} no se pudieron cambiar` : `${ids.length} producto(s) ya no se comparten. Las otras tiendas dejan de mostrarlos.`);
   };
   $("bulkDup").onclick = ()=>buscarRepetidos();
@@ -1363,8 +1367,20 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
         el("button",{class:"btn",type:"button",onclick:()=>{ loteSucio.clear(); cerrarLote(); }},"Descartar")));
       return;
     }
+    const recien = loteIds.slice();
     box.hidden = true; box.textContent = ""; loteIds = []; document.body.classList.remove("lote-abierto", "lote-escribiendo");
     if(loteCapa){ const c = loteCapa; loteCapa = null; c.cerrar(); }
+    // Al terminar la revisión se baja a los productos recién subidos y se resaltan (antes había que buscarlos más abajo).
+    mostrarRecien(recien);
+  }
+  function mostrarRecien(ids){
+    if(!ids || !ids.length) return;
+    setTimeout(()=>{
+      const cards = ids.map(id=>document.querySelector(`#grid .card[data-id="${CSS.escape(id)}"]`)).filter(Boolean);
+      if(!cards.length) return;
+      cards[0].scrollIntoView({block:"center", behavior:"smooth"});
+      cards.forEach(c=>{ c.classList.remove("recien"); void c.offsetWidth; c.classList.add("recien"); setTimeout(()=>c.classList.remove("recien"), 2600); });
+    }, 250);
   }
 
   // ---------- Detalle / edición ----------
@@ -1476,14 +1492,24 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
           el("label",{class:"f"},"Estado", (()=>{ const s=el("select",{id:"eStatus"}); [["disponible","Disponible"],["apartado","Apartado"],["vendido","Vendido"],["oculto","Oculto (no se muestra en la tienda)"]].forEach(([k,l])=>s.append(el("option",{value:k},l))); s.value=v("eStatus",p.estado||"disponible"); return s; })())
         ),
         el("div",{class:"row2"},
-          el("label",{class:"f"},"Tipo", (()=>{ const s=el("select",{id:"eTipo",onchange:()=>{ const c = categoriaDeTipo(s.value); if(c) $("eCat").value = c; }}); s.append(el("option",{value:""},"—"));
-            const tipos = tiposDe(rubroActual()).map(t=>t[0]); if(p.tipo && !tipos.includes(p.tipo)) tipos.unshift(p.tipo);
-            tipos.forEach(t=>s.append(el("option",{value:t},t))); s.value = v("eTipo",p.tipo||""); return s; })()),
+          el("label",{class:"f"},"Tipo", (()=>{
+            // Primero los tipos de su rubro; después todos los demás, y al final "Otro" para escribir uno que no está.
+            const otro = el("input",{id:"eTipoOtro",maxlength:"40",placeholder:"Escribe el tipo (ej. Lonchera)",hidden:"",style:"margin-top:6px"});
+            const s=el("select",{id:"eTipo",onchange:()=>{ otro.hidden = s.value!=="__otro__"; if(!otro.hidden){ otro.focus(); return; } const c = categoriaDeTipo(s.value); if(c) $("eCat").value = c; }}); s.append(el("option",{value:""},"—"));
+            const propios = tiposDe(rubroActual()).map(t=>t[0]), demas = TIPOS.map(t=>t[0]).filter(t=>!propios.includes(t));
+            if(p.tipo && !propios.includes(p.tipo) && !demas.includes(p.tipo)) propios.unshift(p.tipo);
+            propios.forEach(t=>s.append(el("option",{value:t},t)));
+            if(demas.length){ const g = el("optgroup",{label:"Más tipos"}); demas.forEach(t=>g.append(el("option",{value:t},t))); s.append(g); }
+            s.append(el("option",{value:"__otro__"},"✏️ Otro (escribirlo)"));
+            s.value = v("eTipo",p.tipo||""); if(v("eTipo","")==="__otro__"){ otro.hidden = false; otro.value = v("eTipoOtro",""); }
+            return el("span",{style:"display:grid"}, s, otro); })()),
           el("label",{class:"f"},"Categoría", el("input",{id:"eCat",list:"catList",value:v("eCat",p.categoria||""),placeholder:"Ropa, zapatos…"})),
           el("label",{class:"f"},"Para", (()=>{ const s=el("select",{id:"ePub"}); [["","—"],...PUBLICOS.map(x=>[x,x])].forEach(([k,l])=>s.append(el("option",{value:k},l))); s.value=v("ePub",p.publico||""); return s; })())),
+        el("label",{class:"chk outlet-chk"}, el("input",{type:"checkbox",id:"eOutlet",checked: v("eOutlet",!!p.outlet) ? "" : false}), el("span",null, el("b",null,"Outlet"), " (liquidación o descuento permanente; tus clientas lo filtran aparte)")),
         (()=>{ const ta=el("textarea",{id:"eDesc",rows:"4",placeholder:"Talla, color, estado, si es original…"}); ta.value=v("eDesc",p.descripcion||""); return el("label",{class:"f"},"Descripción", ta); })(),
         el("fieldset",{class:"share-set"}, el("legend",null,"Tiendas de confianza"),
           el("label",{class:"chk"}, el("input",{type:"checkbox",id:"eShare",checked: v("eShare",!!p.compartido) ? "" : false}), "Compartir con mis tiendas de confianza"),
+          (p.compartido && (p.compartidoCon||[]).length) ? el("span",{class:"note",style:"margin:0"}, "Compartido solo con: " + p.compartidoCon.map(id=>{ const r = S.conf && S.conf.relaciones.find(x=>x.tienda===id); return r ? (r.nombre||id) : id; }).join(", ")) : null,
           el("label",{class:"f"},`Precio para revendedoras (${simbolo()})`, el("input",{id:"ePrecioRev",inputmode:"decimal",value:v("ePrecioRev",p.precioReventa==null?"":String(p.precioReventa)),placeholder: p.precio!=null ? "Ej. "+redondeoRev(p.precio*0.85) : "Lo que te pagan por unidad"})),
           el("span",{class:"note",style:"margin:0"},"Es lo que te pagan por cada unidad que vendan. Ellas le ponen su propio precio a sus clientes."))
       );
@@ -1491,11 +1517,11 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       side.append(el("div",{class:"actions"},
         el("button",{class:"btn danger",type:"button",onclick:()=>{conf.hidden=false;}},"Borrar"),
         el("div",{style:"display:flex;gap:8px"}, el("button",{class:"btn",type:"button",onclick:closeSheet},"Cerrar"),
-          el("button",{class:"btn primary",type:"button",onclick:async()=>{ const patch={ nombre:$("eName").value.trim()||"Producto nuevo", marca:$("eMarca").value.trim(), stock:parseStock($("eStock").value), costo:parsePrice($("eCosto").value), talla:$("eTalla").value.trim(), condicion:$("eCond").value, precio:parsePrice($("ePrice").value), estado:$("eStatus").value, tipo:$("eTipo").value, categoria:$("eCat").value.trim(), publico:$("ePub").value, descripcion:$("eDesc").value.trim(), compartido:$("eShare").checked, precioReventa:parsePrice($("ePrecioRev").value) }; if(patch.compartido && patch.precioReventa==null){ if(patch.precio==null){ toast("Para compartirlo, ponle un precio para revendedoras"); return; } patch.precioReventa = patch.precio; } const recienCompartido = patch.compartido && !p.compartido; try{ await S.db.doc("productos/"+p.id).update(patch); toast("Guardado"); closeSheet(); if(recienCompartido) confianza("avisar",{ n:1 }).catch(e=>console.warn("Aviso por correo", e)); }catch(e){ toast("No se pudo guardar. Revisa tu conexión e intenta de nuevo."); } }},"Guardar"))
+          el("button",{class:"btn primary",type:"button",onclick:async()=>{ const patch={ nombre:$("eName").value.trim()||"Producto nuevo", marca:$("eMarca").value.trim(), stock:parseStock($("eStock").value), costo:parsePrice($("eCosto").value), talla:$("eTalla").value.trim(), condicion:$("eCond").value, precio:parsePrice($("ePrice").value), estado:$("eStatus").value, tipo:($("eTipo").value==="__otro__" ? ($("eTipoOtro").value.trim().replace(/^./,c=>c.toUpperCase()) || "") : $("eTipo").value), categoria:$("eCat").value.trim(), publico:$("ePub").value, descripcion:$("eDesc").value.trim(), outlet:$("eOutlet").checked, compartido:$("eShare").checked, precioReventa:parsePrice($("ePrecioRev").value) }; if(patch.compartido && patch.precioReventa==null){ if(patch.precio==null){ toast("Para compartirlo, ponle un precio para revendedoras"); return; } patch.precioReventa = patch.precio; } const recienCompartido = patch.compartido && !p.compartido; try{ await S.db.doc("productos/"+p.id).update(patch); toast("Guardado"); closeSheet(); if(recienCompartido) confianza("avisar",{ n:1 }).catch(e=>console.warn("Aviso por correo", e)); }catch(e){ toast("No se pudo guardar. Revisa tu conexión e intenta de nuevo."); } }},"Guardar"))
       ), conf);
     } else {
       const st=p.estado||"disponible";
-      side.append((p.marca || p.codigo) ? el("span",{class:"tags-row"}, p.marca ? el("span",{class:"marca-tag"},p.marca) : null, p.codigo ? el("span",{class:"cod-tag"}, tx("Código ","Code ")+p.codigo) : null) : null, el("h2",null,nom(p)||tx("Producto","Product")),
+      side.append((p.marca || p.codigo || p.outlet) ? el("span",{class:"tags-row"}, p.outlet ? el("span",{class:"outlet-tag"},"Outlet") : null, p.marca ? el("span",{class:"marca-tag"},p.marca) : null, p.codigo ? el("span",{class:"cod-tag"}, tx("Código ","Code ")+p.codigo) : null) : null, el("h2",null,nom(p)||tx("Producto","Product")),
         el("div",{class:"bigprice"+(oferta(p)?" oferta":"")}, precioHoy(p)==null?tx("Precio a consultar","Price on request"):money(precioHoy(p)), oferta(p) ? el("s",null, money(oferta(p).antes)) : null, precioHoy(p)!=null && soles(precioHoy(p)) ? el("span",{class:"bigsol"}, soles(precioHoy(p)) + tx(" con tarjeta"," by card"))
           : precioHoy(p)!=null && dolaresAprox(precioHoy(p)) ? el("span",{class:"bigsol"}, dolaresAprox(precioHoy(p)) + " USD approx. · you pay in soles (S/)") : null),
         oferta(p) ? el("span",{class:"oferta-hasta",style:"font-size:14px"}, `-${oferta(p).pct} % · ` + textoOferta(oferta(p))) : null,
@@ -2676,7 +2702,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     }));
   }
   const normCol = t => String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\(.*?\)|\*/g,"").trim();
-  const COLUMNAS_EXCEL = [["nombre",/^(nombre|producto|articulo|item|name)\b/],["marca",/^(marca|brand)\b/],["tipo",/^(tipo|categoria|category|type)\b/],["publico",/^(para|publico|genero|para quien)\b/],
+  const COLUMNAS_EXCEL = [["nombre",/^(nombre|producto|articulo|item|name)\b/],["marca",/^(marca|brand)\b/],["tipo",/^(tipo|categoria|category|type)\b/],["outlet",/^outlet\b/],["publico",/^(para|publico|genero|para quien)\b/],
     ["talla",/^(talla|size|medida)\b/],["condicion",/^(condicion|estado|condition)\b/],["precio",/^(precio|price|pvp|venta)\b/],["stock",/^(cantidad|stock|unidades|qty)\b/],["costo",/^(costo|cost)\b/],["descripcion",/^(descripcion|detalle|description)\b/]];
   function condDeTexto(v){ const t = normCol(v); if(!t) return "";
     return /con etiqueta|with tag/.test(t) ? "nuevo_etiqueta" : /caja/.test(t) ? "caja_abierta" : /como nuevo|like new/.test(t) ? "como_nuevo" : /usad|used/.test(t) ? "usado" : /nuev|new|sin etiqueta/.test(t) ? "nuevo" : ""; }
@@ -2695,11 +2721,14 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       const v = key => col[key]==null ? "" : f[col[key]];
       const nombre = String(v("nombre")).trim(), fila = iCab+k+2;
       if(!nombre){ if(f.some(c=>String(c).trim())) avisos.push(`Fila ${fila}: no tiene nombre, no se incluyó.`); return; }
-      const tipoTxt = String(v("tipo")).trim(), tipo = tipoDeTexto(tipoTxt || nombre, rubroActual()) || "";
+      const tipoTxt = String(v("tipo")).trim();
+      // Tipo de su rubro, o de cualquier rubro; si escribió uno que no está en la lista (y no es una categoría), se guarda tal cual.
+      const tipo = tipoDeTexto(tipoTxt || nombre, rubroActual()) || tipoDeTexto(tipoTxt || nombre, "variado")
+        || (tipoTxt && !CATS.some(c=>normCol(c)===normCol(tipoTxt)) ? (tipoTxt.charAt(0).toUpperCase() + tipoTxt.slice(1)).slice(0,40) : "");
       const precio = v("precio")==="" ? null : parsePrice(v("precio")), stock = v("stock")==="" ? null : parseStock(v("stock")), costo = v("costo")==="" ? null : parsePrice(v("costo"));
       if(v("precio")!=="" && precio==null) avisos.push(`Fila ${fila}: el precio «${v("precio")}» no es un número.`);
       datos.push({ texto:`Fila ${fila}`, tipo, nombre: nombre.slice(0,80), marca: String(v("marca")).trim().slice(0,40), precio, moneda:null, costo, stock,
-        talla: String(v("talla")).trim().slice(0,12), condicion: condDeTexto(v("condicion")), categoria: categoriaDeTipo(tipo) || (CATS.find(c=>normCol(c)===normCol(tipoTxt)) || ""), publico: pubDeTexto(v("publico")), descripcion: String(v("descripcion")).trim().slice(0,600) });
+        talla: String(v("talla")).trim().slice(0,12), condicion: condDeTexto(v("condicion")), categoria: categoriaDeTipo(tipo) || (CATS.find(c=>normCol(c)===normCol(tipoTxt)) || ""), publico: pubDeTexto(v("publico")), descripcion: String(v("descripcion")).trim().slice(0,600), outlet: /^(si|sí|x|yes|y|1|true|outlet)$/i.test(String(v("outlet")).trim()) });
     });
     if(datos.length>200){ avisos.push(`Tu archivo tiene ${datos.length} productos: subimos los primeros 200. Sube el resto en otro archivo.`); datos.length=200; }
     return { datos, avisos };
@@ -2911,7 +2940,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
           let ph = null, blob = null;
           if(f){ ph = await processPhoto(f.file, modo); blob = ph.full; delete ph._blob; }
           const ref = col.doc();
-          await ref.set({ nombre: d.nombre || "Producto nuevo", tipo: d.tipo || "", marca: d.marca || "", precio: d.precio, stock: d.stock, costo: d.costo, talla: d.talla || "", condicion: d.condicion || "", categoria: d.categoria || "", publico: d.publico || "", descripcion: d.descripcion || "", estado:"oculto", fotos: ph ? [ph] : [], creado: base + (n-i) });
+          await ref.set({ nombre: d.nombre || "Producto nuevo", tipo: d.tipo || "", marca: d.marca || "", precio: d.precio, stock: d.stock, costo: d.costo, talla: d.talla || "", condicion: d.condicion || "", ...(d.outlet ? { outlet:true } : {}), categoria: d.categoria || "", publico: d.publico || "", descripcion: d.descripcion || "", estado:"oculto", fotos: ph ? [ph] : [], creado: base + (n-i) });
           ids[i] = ref.id;
           if(ph && S.ai) paraIA.push({ id:ref.id, blob, name:false, tipo:!d.tipo, cat:!d.categoria, marca:!d.marca, cond:!d.condicion, desc:!d.descripcion, talla:!d.talla, pub:!d.publico, costo: d.costo==null, check: d.categoria || "" });
         }catch(e){ fallos++; console.warn("Detalle técnico:", e); }
@@ -3043,6 +3072,9 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     $("confBtn").textContent = hayInv ? "Ver invitación" : urgente ? "Revisar" : nuevosRev ? `Ver ${nuevosRev} para revender` : (c && c.relaciones.some(r=>r.estado==="aceptada")) ? "Ver mis tiendas" : "Invitar tiendas";
     if(nuevosRev && !hayInv && !urgente) $("confBtn").className = "btn primary";
     $("confBtn").onclick = ()=>abrirConfianza(hayInv ? "tiendas" : urgente ? "cuentas" : nuevosRev ? "revender" : "tiendas");
+    // Compartir mis productos (todos, por categoría o uno por uno) cuando ya tengo tiendas de confianza.
+    show("confShare", !!(c && c.relaciones.some(r=>r.estado==="aceptada")));
+    $("confShare").onclick = ()=>abrirCompartir(null);
     pintarAvisoCompartidos();
   }
   // En Productos: aviso con las fotos de lo que te compartieron y un botón para agregarlos.
@@ -3145,7 +3177,8 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
         sec.append(el("div",{class:"conf-row"}, el("div",{class:"who"}, el("strong",null,r.nombre||r.tienda), el("small",null,"?tienda="+r.tienda)), acts));
       }
     }
-    sec.append(el("p",{class:"note",style:"margin:0"}, c.compartidosPorMi ? `Compartes ${c.compartidosPorMi} producto(s). ` : "Todavía no compartes productos. ", "Para compartir: toca ", el("strong",null,"Editar varios"), ", marca los productos y toca ", el("strong",null,"Compartir"), "."));
+    sec.append(el("p",{class:"note",style:"margin:0"}, c.compartidosPorMi ? `Compartes ${c.compartidosPorMi} producto(s).` : "Todavía no compartes productos."),
+      el("button",{class:"btn primary",type:"button",onclick:()=>abrirCompartir(null)},"Compartir productos"));
   }
   function tabRevender(sec, c){
     if(!c.relaciones.some(r=>r.estado==="aceptada")){ sec.append(el("p",{class:"note",style:"margin:0"},"Primero conéctate con una tienda de confianza en la pestaña Tiendas.")); return; }
@@ -3237,41 +3270,82 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     if(c.debo.length){ sec.append(el("strong",null,"Debes")); c.debo.forEach(r=>sec.append(fila(r, false))); }
     if(!c.meDeben.length && !c.debo.length && !sepMios.length && !misSep.length) sec.append(el("p",{class:"note",style:"margin:0"},"Aquí verás lo que te deben y lo que debes por los productos que se revenden. Por ahora no hay ventas."));
   }
-  // Compartir varios productos a la vez (desde "Editar varios")
+  // Compartir con tiendas de confianza: qué (todos, por categoría o los marcados en "Editar varios") y con quién.
+  // compartidoCon vacío = con todas mis tiendas de confianza (también las que se conecten después).
   function abrirCompartir(ids){
-    const propios = ids.map(id=>S.products.find(x=>x.id===id)).filter(p=>p && !esCopia(p));
-    if(!propios.length){ toast("Solo puedes compartir tus propios productos"); return; }
     const ov=$("planOverlay"); ov.textContent=""; ov.hidden=false; delete ov.dataset.conf;
     const cerrar = ()=>{ ov.hidden=true; ov.textContent=""; };
     ov.onclick = e=>{ if(e.target===ov) cerrar(); };
+    const tiendas = S.conf ? S.conf.relaciones.filter(r=>r.estado==="aceptada") : [];
     // Sin tiendas de confianza todavía: primero hay que invitar a una (antes se compartía igual y el aviso llegaba después).
-    if(S.conf && !S.conf.relaciones.some(r=>r.estado==="aceptada")){
+    if(S.conf && !tiendas.length){
       ov.append(el("div",{class:"cart",role:"dialog","aria-modal":"true","aria-label":"Compartir con tiendas de confianza"},
         el("div",{class:"cart-head"}, el("h2",null,"Primero invita a una tienda"), el("button",{class:"btn",type:"button",onclick:cerrar},"Cerrar")),
         el("p",{style:"margin:0"}, "Compartir sirve para que otras vendedoras de confianza revendan tus productos. Todavía no tienes ninguna conectada."),
         el("button",{class:"btn primary",type:"button",onclick:()=>{ cerrar(); abrirConfianza("tiendas"); }},"Buscar e invitar una tienda")));
       return;
     }
+    const propiosTodos = S.products.filter(p=>!esCopia(p) && p.estado!=="vendido");
+    const marcados = ids ? ids.map(id=>S.products.find(x=>x.id===id)).filter(p=>p && !esCopia(p)) : null;
+    if(ids && !marcados.length){ cerrar(); toast("Solo puedes compartir tus propios productos"); return; }
+    // 1. Qué compartir
+    let modo = ids ? "marcados" : "todos"; const catsSel = new Set();
+    const conteo = {}; propiosTodos.forEach(p=>{ const c = p.categoria || "Otros"; conteo[c] = (conteo[c]||0) + 1; });
+    const elegidos = ()=> modo==="marcados" ? marcados : modo==="todos" ? propiosTodos : propiosTodos.filter(p=>catsSel.has(p.categoria || "Otros"));
+    const qBox = el("div",{class:"comp-que"});
+    const chips = el("div",{class:"cats comp-cats"});
+    Object.keys(conteo).sort((x,y)=>x.localeCompare(y,"es")).forEach(c=>{
+      const b = el("button",{class:"chip",type:"button","aria-pressed":"false",onclick:()=>{ catsSel.has(c) ? catsSel.delete(c) : catsSel.add(c); b.setAttribute("aria-pressed", String(catsSel.has(c))); pinta(); }}, catTxt(c)+" ", el("span",{class:"cn"},String(conteo[c])));
+      chips.append(b);
+    });
+    const opcion = (k, texto, extra)=> el("label",{class:"comp-op"}, el("input",{type:"radio",name:"compQue",value:k,checked: modo===k ? "" : false,onchange:()=>{ modo = k; chips.hidden = modo!=="categoria"; pinta(); }}), el("span",null, texto), extra || null);
+    if(ids) qBox.append(el("p",{style:"margin:0"}, el("b",null, `${marcados.length} producto${marcados.length===1?"":"s"} marcado${marcados.length===1?"":"s"}`)));
+    else qBox.append(
+      opcion("todos", el("span",null, el("b",null,"Todos mis productos"), ` (${propiosTodos.length})`)),
+      opcion("categoria", el("b",null,"Por categoría")), chips,
+      el("label",{class:"comp-op"}, el("input",{type:"radio",name:"compQue",value:"uno",onchange:()=>{ cerrar(); irTab("productos"); $("selectBtn").click(); setTimeout(()=>{ const d=[...document.querySelectorAll("#bulk .bulk-seccion")].find(x=>/Compartir/.test(x.textContent)); if(d) d.open = true; }, 100); toast("Marca los productos y toca Compartir (en 📣 Compartir y mensajes)"); }}), el("span",null, el("b",null,"Elegir uno por uno"), " (marcas los productos en tu lista)")));
+    chips.hidden = true;
+    // 2. Con quién
+    const quien = tiendas.map(r=>({ r, cb: el("input",{type:"checkbox",checked:""}) }));
+    const quienBox = el("div",{class:"comp-quien"}, ...quien.map(({r,cb})=>el("label",{class:"chk"}, cb, r.nombre || r.tienda)));
+    quien.forEach(({cb})=>cb.onchange = ()=>pinta());
+    // 3. Precio para revendedoras
     const desc = el("input",{inputmode:"decimal",value:"15",style:"width:80px","aria-label":"Descuento para revendedoras en porcentaje"});
     const ej = el("span",{class:"note",style:"margin:0"});
-    const conPrecio = propios.filter(p=>p.precio!=null);
-    const pinta = ()=>{ const d = parseMargen(desc.value) ?? 0, x = conPrecio[0]; ej.textContent = x ? `Ej.: "${x.nombre}" lo vendes a ${money(x.precio)}; tus tiendas de confianza te pagan ${money(redondeoRev(x.precio*(1-Math.min(90,d)/100)))} por unidad.` : ""; };
+    const sinPrecioTxt = el("span",{class:"note",style:"margin:0;color:var(--hold)"});
+    const ok = el("button",{class:"btn primary",type:"button"}, "Compartir");
+    const pinta = ()=>{
+      const lista = elegidos(), conPrecio = lista.filter(p=>p.precio!=null), nQuien = quien.filter(q=>q.cb.checked).length;
+      const d = parseMargen(desc.value) ?? 0, x = conPrecio[0];
+      ej.textContent = x ? `Ej.: "${x.nombre}" lo vendes a ${money(x.precio)}; te pagan ${money(redondeoRev(x.precio*(1-Math.min(90,d)/100)))} por unidad.` : "";
+      sinPrecioTxt.textContent = lista.length > conPrecio.length ? `${lista.length-conPrecio.length} producto(s) sin precio no se compartirán. Ponles precio primero.` : "";
+      ok.textContent = `Compartir ${conPrecio.length}` + (nQuien && nQuien < quien.length ? ` con ${nQuien} tienda${nQuien===1?"":"s"}` : "");
+      ok.disabled = !conPrecio.length || !nQuien;
+    };
     desc.oninput = pinta;
-    const ok = el("button",{class:"btn primary",type:"button"}, `Compartir ${conPrecio.length}`);
-    ok.disabled = !conPrecio.length;
     ok.onclick = async ()=>{
       const d = Math.min(90, parseMargen(desc.value) ?? 0); ok.disabled = true;
-      const fails = await runPool(conPrecio.map(p=>p.id), id=>{ const p=S.products.find(x=>x.id===id); return S.db.doc("productos/"+id).update({ compartido:true, precioReventa: redondeoRev(p.precio*(1-d/100)) }); });
+      const sel = quien.filter(q=>q.cb.checked).map(q=>q.r.tienda), todas = sel.length === quien.length;
+      const conPrecio = elegidos().filter(p=>p.precio!=null);
+      const fails = await runPool(conPrecio.map(p=>p.id), id=>{
+        const p = S.products.find(x=>x.id===id);
+        // Si ya estaba compartido, se suma a quienes ya lo veían (vacío = todas, y se queda así).
+        const antes = p.compartido ? (p.compartidoCon || []) : null;
+        const con = todas || (antes && !antes.length) ? [] : [...new Set([...(antes||[]), ...sel])];
+        return S.db.doc("productos/"+id).update({ compartido:true, compartidoCon: con, precioReventa: redondeoRev(p.precio*(1-d/100)) });
+      });
       cerrar();
-      toast(fails ? `${conPrecio.length-fails} compartidos; ${fails} fallaron` : `${conPrecio.length} producto(s) compartidos con tus tiendas de confianza`);
-      if(conPrecio.length-fails > 0) confianza("avisar",{ n: conPrecio.length-fails }).catch(e=>console.warn("Aviso por correo", e));
-      if(S.conf && !S.conf.relaciones.some(r=>r.estado==="aceptada")) setTimeout(()=>toast("Aún no tienes tiendas de confianza: invítalas en Tiendas de confianza"), 3000);
+      const n = conPrecio.length - fails;
+      toast(fails ? `${n} compartidos; ${fails} fallaron` : `${n} producto(s) compartidos con ${todas ? "tus tiendas de confianza" : sel.length===1 ? (quien.find(q=>q.r.tienda===sel[0]).r.nombre || sel[0]) : sel.length+" tiendas"}`);
+      if(n > 0) confianza("avisar",{ n, tiendas: todas ? null : sel }).catch(e=>console.warn("Aviso por correo", e));
     };
-    ov.append(el("div",{class:"cart",role:"dialog","aria-modal":"true","aria-label":"Compartir productos"},
+    ov.append(el("div",{class:"cart comp-dialogo",role:"dialog","aria-modal":"true","aria-label":"Compartir con tiendas de confianza"},
       el("div",{class:"cart-head"}, el("h2",null,"Compartir con tiendas de confianza"), el("button",{class:"btn",type:"button",onclick:cerrar},"Cerrar")),
-      el("p",{class:"note",style:"margin:0"},"Tus tiendas de confianza podrán agregarlos a su tienda y venderlos con su propio precio. Cuando vendan uno, te pagan el precio para revendedoras."),
-      el("label",{class:"f"},"Precio para revendedoras: % menos que tu precio", desc), ej,
-      propios.length > conPrecio.length ? el("span",{class:"note",style:"margin:0;color:var(--hold)"}, `${propios.length-conPrecio.length} producto(s) sin precio no se compartirán. Ponles precio primero.`) : null,
+      el("p",{class:"note",style:"margin:0"},"Podrán agregarlos a su tienda y venderlos con su propio precio. Cuando vendan uno, te pagan el precio para revendedoras."),
+      el("strong",null,"1. ¿Qué quieres compartir?"), qBox,
+      el("strong",null,"2. ¿Con quién?"), quienBox,
+      el("strong",null,"3. Precio para revendedoras"),
+      el("label",{class:"f"},"% menos que tu precio", desc), ej, sinPrecioTxt,
       el("div",{class:"send"}, ok, el("button",{class:"btn",type:"button",onclick:cerrar},"Cancelar"))));
     pinta();
   }
@@ -3858,6 +3932,9 @@ Puedes juntar varias: "CAR-002 precio 120 y stock 1". Siempre te muestro los cam
     if(!ses.logged){ show("landing", true); show("vitrina", false); show("langBtn", true); aplicarIdiomaInicio(); pintarPlanesLanding(monedaLanding); if(location.hash==="#entrar" || params.get("venta")) abrirAuth("login"); return; }
 
     let tienda = null;
+    // Mientras se busca la tienda se muestra un aviso (antes la página quedaba en blanco varios segundos).
+    show("vitrina", true); show("upload", false); show("empty", true);
+    $("emptyTitle").textContent = "Cargando tu tienda…"; $("emptyText").textContent = "Un momento, estamos abriendo tus productos.";
     try{ tienda = await miTienda(ses.sub, ses.usuario, ses.superadmin); }catch(e){
       // Antes solo salía un aviso y la página quedaba en blanco: ahora el motivo queda a la vista con un botón para reintentar.
       show("vitrina", true); show("upload", false); show("empty", true);
@@ -3866,6 +3943,7 @@ Puedes juntar varias: "CAR-002 precio 120 y stock 1". Siempre te muestro los cam
       $("emptyText").append(el("br"), el("button",{class:"btn primary",type:"button",style:"margin-top:12px",onclick:()=>location.reload()},"Reintentar"));
       return;
     }
+    if(!tienda) show("vitrina", false);
     if(location.hash==="#panel" && ses.superadmin && !tienda){ abrirPanel(); return; }
     if(!tienda){
       if(ses.superadmin){ abrirPanel(); return; }

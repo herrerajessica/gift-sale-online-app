@@ -91,10 +91,18 @@ export function abrirOrganizador(files, op){
       const n=Math.min(20,files.length);
       for(let i=0;i<n;i++){avanzar('Preparando tus fotos',`Foto ${i+1} de ${n}`,i,n+1);paths.push((await preparar(i)).thumb);}
       avanzar('La IA está agrupando tus fotos','Busca qué fotos son del mismo producto. Tarda unos segundos.',n,n+1);
-      const resultado=normalizarGrupos(await op.agrupar(paths),files.length);
+      // AWS corta la consulta a los 30 segundos: si la IA tardó más esa vez, se intenta una vez más antes de rendirse.
+      let crudo;
+      try{crudo=await op.agrupar(paths);}
+      catch(e1){
+        console.warn('Agrupar con IA (primer intento)',e1);
+        avanzar('La IA tardó más de lo normal','Intentando de nuevo. No cierres esta ventana.',n,n+1);
+        crudo=await op.agrupar(paths);
+      }
+      const resultado=normalizarGrupos(crudo,files.length);
       // Tope de seguridad: un grupo con más de MAX_GRUPO fotos casi seguro mezcla productos distintos;
       // se separa en productos de una foto para que la vendedora junte los que sí van juntos.
-      const MAX_GRUPO=5, demasiados=resultado.grupos.filter(g=>g.fotos.length>MAX_GRUPO);
+      const MAX_GRUPO=8, demasiados=resultado.grupos.filter(g=>g.fotos.length>MAX_GRUPO);
       resultado.grupos=resultado.grupos.flatMap(g=>g.fotos.length>MAX_GRUPO?g.fotos.map(i=>({nombre:'Producto',fotos:[i],suelta:true})):[g]);
       grupos=[{id:'pendientes',nombre:'Por organizar',fotos:resultado.pendientes},...resultado.grupos.map(g=>g.suelta?{id:'grupo-'+(++numero),nombre:'Producto '+numero,fotos:g.fotos}:({id:'grupo-'+(++numero),nombre:String(g.nombre||'Producto').charAt(0).toUpperCase()+String(g.nombre||'Producto').slice(1),fotos:g.fotos,nombreIA:true}))];
       aviso='Grupos sugeridos por IA: comprueba que sean el mismo producto y corrige los nombres antes de guardar.';

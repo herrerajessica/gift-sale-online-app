@@ -37,9 +37,16 @@ export async function leerProductos(ids: string[]) {
 }
 
 /** ¿El original de esta copia se puede vender? Devuelve el original o null. */
+/** ¿La dueña comparte este producto con esa tienda? compartidoCon vacío = con todas sus tiendas de confianza. */
+export function compartidoPara(original: Item, tienda: string) {
+  if (!original.compartido) return false;
+  const con = Array.isArray(original.compartidoCon) ? original.compartidoCon.filter(Boolean).map(String) : [];
+  return !con.length || con.includes(String(tienda || ''));
+}
+
 export function originalVendible(copia: Item, original: Item | undefined, relacionOk: boolean) {
   if (!original || !relacionOk) return null;
-  if (original.tiendaId !== copia.origenTienda || !original.compartido) return null;
+  if (original.tiendaId !== copia.origenTienda || !compartidoPara(original, copia.tiendaId)) return null;
   // Apartado (separado) por la dueña o por otra revendedora: nadie más lo puede vender.
   if (original.estado === 'vendido' || original.estado === 'oculto' || original.estado === 'apartado') return null;
   return original;

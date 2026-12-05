@@ -23,14 +23,20 @@ async function leerFoto(path: string): Promise<Uint8Array> {
   return obj.Body!.transformToByteArray();
 }
 
-function prompt(n: number, ingles: boolean, rubro?: string | null): string {
+/** Fotos de un mismo producto (un grupo): un solo resultado con el artículo que se ve en todas. */
+const PREFIJO_GRUPO = (n: number) => `IMPORTANTE: estas ${n} fotos son del MISMO producto, desde distintos ángulos. Alguna puede mostrarlo puesto en una persona, en un auto o junto a otros objetos.
+El producto es el artículo que aparece en TODAS o en la mayoría de las fotos (por ejemplo, un bolso que se ve en cada foto), no la ropa de la persona ni los objetos del fondo que salen en una sola foto.
+Responde UN solo objeto con "i": 0 que describa ese producto; puedes tomar la marca, la talla o el precio de cualquiera de las fotos.
+
+`;
+
+function prompt(n: number, ingles: boolean, rubro?: string | null, grupo = false): string {
   const tipos = tiposDe(rubro).map(([t]) => t);
   const nombre = ingles
     ? '- "nombre": nombre corto de venta EN INGLÉS (la tienda vende a clientes de EE. UU.), de 2 a 6 palabras, que describa tipo, estilo y color, sin la marca (ej. "Wide leg drawstring jeans", "Black running sneakers").'
     : '- "nombre": nombre corto de venta en español, de 2 a 6 palabras, que describa tipo, estilo y color, sin la marca (ej. "Jean wide leg con cordón", "Zapatillas running negras").';
   return `Eres el asistente de una tienda ${ingles ? 'de Estados Unidos' : 'en Perú que revende productos traídos de Estados Unidos'}. Te paso ${n} foto(s) de producto, en orden, numeradas desde 0.
-Para cada foto responde un objeto con:
-- "i": el número de la foto
+${grupo ? 'Responde un solo objeto, del producto que se ve en todas las fotos, con:\n- "i": 0' : 'Para cada foto responde un objeto con:\n- "i": el número de la foto'}
 - "tipo": el tipo de producto, exactamente uno de: ${tipos.join(', ')}; si no es ninguno, ""
 - "categoria": exactamente una de: ${CATEGORIAS.join(', ')}
 - "publico": exactamente uno de: ${PUBLICOS.join(', ')} (usa Unisex si no se distingue)
@@ -159,7 +165,7 @@ ${JSON.stringify(textos)}`;
 }
 
 // ---------- Fotos ----------
-type EventoIA = { fieldName?: string; arguments: { paths?: (string | null)[] | null; idioma?: string | null; textos?: (string | null)[] | null; moneda?: string | null; rubro?: string | null } };
+type EventoIA = { fieldName?: string; arguments: { paths?: (string | null)[] | null; idioma?: string | null; textos?: (string | null)[] | null; moneda?: string | null; rubro?: string | null; grupo?: boolean | null } };
 
 export const handler = async (event: EventoIA) => {
   if (event.fieldName === 'agruparFotos') {
@@ -177,16 +183,16 @@ export const handler = async (event: EventoIA) => {
         ...contenido,
         {text:`Tienes ${imagenes.length} fotos numeradas de 0 a ${imagenes.length - 1} (el número va justo antes de cada foto). Organízalas en productos físicos individuales.
 
-Paso 1: describe cada foto en pocas palabras: qué producto es (reloj, collar, pulsera, aretes, cartera, clips…), su color y su detalle distintivo. Usa el número de la foto tal cual.
-Paso 2: agrupa. Dos fotos van juntas SOLO si muestran claramente el MISMO artículo: mismo tipo de producto, mismo color y mismo diseño (mismo dije o colgante; si hay caja, la misma caja). Un reloj nunca va con collares; aretes nunca con pulseras. Ser de la misma marca (GUESS, Kate Spade, Juicy) o venir en caja no es razón para agrupar. Lo normal es 1 a 4 fotos por producto. Si una foto muestra solo una caja y no se sabe a qué producto pertenece, déjala fuera. Ante la duda, sepáralas.
+Paso 1: describe cada foto en 3 a 6 palabras: qué producto es (reloj, collar, pulsera, aretes, cartera, clips…), su color y su detalle distintivo. Usa el número de la foto tal cual.
+Paso 2: agrupa. Dos fotos van juntas SOLO si muestran claramente el MISMO artículo: mismo tipo de producto, mismo color y mismo diseño (mismo dije o colgante; si hay caja, la misma caja). Un reloj nunca va con collares; aretes nunca con pulseras. Ser de la misma marca (GUESS, Kate Spade, Juicy) o venir en caja no es razón para agrupar. Lo normal es 1 a 6 fotos por producto; si TODAS las fotos muestran el mismo artículo desde distintos ángulos (o puesto en una persona), van todas en un solo grupo. Si una foto muestra solo una caja y no se sabe a qué producto pertenece, déjala fuera. Ante la duda, sepáralas.
 El "nombre" es el del producto que se ve en ESAS fotos (según tu descripción del paso 1), en español de Perú y corto, con su color si ayuda: "Reloj lila cuadrado", "Collar con dije de cruz", "Aretes dorados", "Pulsera con charms". Nunca el nombre de la caja.
 
 Devuelve SOLO este JSON:
 {"fotos":[{"i":0,"ve":"reloj lila de correa de silicona"}],"grupos":[{"nombre":"Reloj lila cuadrado","indices":[0,2]}]}
 Cada índice puede aparecer en un solo grupo. Incluye grupos de una sola foto si muestran un producto.`},
       ]}],
-      inferenceConfig:{maxTokens:8000,temperature:0},
-    }));
+      inferenceConfig:{maxTokens:3000,temperature:0},
+    }), { abortSignal: AbortSignal.timeout(27000) });
     const texto=(res.output?.message?.content??[]).map(c=>'text' in c?c.text:'').join('');
     let arr: unknown[] = [];
     // Formato nuevo: {"fotos":[...],"grupos":[...]}. Se aceptan también un arreglo suelto de grupos.
@@ -213,7 +219,7 @@ Cada índice puede aparecer en un solo grupo. Incluye grupos de una sola foto si
       content: [
         // Número antes de cada foto, para que "i" no se corra de posición.
         ...imagenes.flatMap((bytes, i): any[] => [{ text: `Foto ${i}:` }, { image: { format: 'jpeg' as const, source: { bytes } } }]),
-        { text: prompt(paths.length, event.arguments.idioma === 'en', event.arguments.rubro) },
+        { text: (event.arguments.grupo && paths.length > 1 ? PREFIJO_GRUPO(paths.length) : '') + prompt(paths.length, event.arguments.idioma === 'en', event.arguments.rubro, !!event.arguments.grupo && paths.length > 1) },
       ],
     }],
     inferenceConfig: { maxTokens: 2048, temperature: 0 },

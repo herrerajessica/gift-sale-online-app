@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { DeleteCommand, GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { ddb, PRODUCTO, CONFIANZA, REVENTA, TIENDA, leerTienda, subDe } from '../shared/tablas';
-import { parDe, monedaDe, leerRelacion, leerProductos, originalVendible, registrarReventa } from '../shared/reventa';
+import { parDe, monedaDe, leerRelacion, leerProductos, originalVendible, compartidoPara, registrarReventa } from '../shared/reventa';
 import { enviarCorreo } from '../shared/correo';
 
 type Identidad = { sub?: string; groups?: string[] | null } | null | undefined;
@@ -51,7 +51,7 @@ const limpiarSlug = (s: unknown) => String(s || '').trim().toLowerCase()
 
 const datosProducto = (p: Item) => ({
   nombre: p.nombre, marca: p.marca || '', talla: p.talla || '', condicion: p.condicion || '', tipo: p.tipo || '',
-  categoria: p.categoria || '', publico: p.publico || '', descripcion: p.descripcion || '',
+  categoria: p.categoria || '', publico: p.publico || '', descripcion: p.descripcion || '', outlet: !!p.outlet,
   fotosFull: p.fotosFull || [], fotosThumb: p.fotosThumb || [],
 });
 
@@ -69,7 +69,7 @@ async function listar(t: Item) {
   const compartidos: Item[] = [];
   for (const r of rels.filter((x) => x.estado === 'aceptada')) {
     for (const p of await productosDe(r.otra)) {
-      if (!p.compartido || p.origenId || p.estado === 'vendido' || p.estado === 'oculto') continue;
+      if (!compartidoPara(p, t.id) || p.origenId || p.estado === 'vendido' || p.estado === 'oculto') continue;
       compartidos.push({
         id: p.id, codigo: p.codigo || '', tienda: r.otra, tiendaNombre: nombres.get(r.otra), ...datosProducto(p),
         precio: p.precio ?? null, precioReventa: p.precioReventa ?? p.precio ?? null,
@@ -242,7 +242,9 @@ async function avisarCompartidos(t: Item, d: Item) {
   const esc = (x: unknown) => String(x || '').replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' } as Record<string, string>)[c]);
   const ahora = Date.now();
   let enviados = 0;
-  for (const r of (await relacionesDe(t.id)).filter((x) => x.estado === 'aceptada')) {
+  // Solo a las tiendas con las que se compartió (sin lista = a todas).
+  const solo = Array.isArray(d.tiendas) && d.tiendas.length ? new Set(d.tiendas.map(String)) : null;
+  for (const r of (await relacionesDe(t.id)).filter((x) => x.estado === 'aceptada' && (!solo || solo.has(String(x.otra))))) {
     const campo = 'aviso_' + String(t.id).replace(/[^a-z0-9]/g, '_');
     if (Number(r[campo] || 0) > ahora - 6 * 3600e3) continue;
     const otra = await leerTienda(r.otra);
@@ -355,7 +357,7 @@ async function agregar(t: Item, d: Item) {
     const o = originales.get(id);
     if (!o || o.origenId || yaTengo.has(id) || o.tiendaId === t.id) { omitidos++; continue; }
     if (!relOk.has(o.tiendaId)) { const r = await leerRelacion(t.id, o.tiendaId); relOk.set(o.tiendaId, !!r && r.estado === 'aceptada'); }
-    if (!originalVendible({ origenTienda: o.tiendaId }, o, !!relOk.get(o.tiendaId))) { omitidos++; continue; }
+    if (!originalVendible({ origenTienda: o.tiendaId, tiendaId: t.id }, o, !!relOk.get(o.tiendaId))) { omitidos++; continue; }
     const base = typeof o.precioReventa === 'number' ? o.precioReventa : (typeof o.precio === 'number' ? o.precio : null);
     await ddb.send(new PutCommand({
       TableName: PRODUCTO(),
