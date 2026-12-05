@@ -2691,7 +2691,8 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
   }
 
   // ----- Planes de la vendedora -----
-  const visiblesEnTienda = () => S.products.filter(p=>p.estado!=="oculto").length;
+  // El plan cuenta solo los productos propios: los de tiendas de confianza (revendidos) no tienen límite.
+  const visiblesEnTienda = () => S.products.filter(p=>p.estado!=="oculto" && !esCopia(p)).length;
   function usoPlan(){
     const plan = planVigente(S.config || {});
     const usados = visiblesEnTienda();
@@ -2708,12 +2709,13 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       : u.usados > u.plan.limite ? `Tienes ${u.usados - u.plan.limite} producto(s) que los clientes no ven porque superan tu plan.`
       : lleno ? "Llegaste al límite de tu plan. Mejóralo para seguir publicando."
       : cerca ? `Te quedan ${u.libres} productos en tu plan.` : `Puedes publicar ${u.libres} productos más.`;
+    const notaCopias = S.products.some(esCopia) ? " Los productos de tus tiendas de confianza no cuentan." : "";
     const extra = S.config && S.config.planCancelado && vence ? ` Vuelves a Free el ${vence}.` : vence ? ` Se renueva el ${vence}.` : "";
     const info = el("div",{class:"plan-info"},
       el("strong",null,"Plan "+u.plan.nombre),
       el("span",{class:"plan-n"}, ilimitado ? `${u.usados} productos · ilimitado` : `${u.usados} de ${u.plan.limite} productos`));
     if(!ilimitado){ const bar=el("div",{class:"meter"}); const i=el("i"); i.style.width=pct+"%"; bar.append(i); info.append(bar); }
-    info.append(el("span",{class:"note",style:"margin:0"}, msg + extra));
+    info.append(el("span",{class:"note",style:"margin:0"}, msg + extra + notaCopias));
     box.append(info, el("button",{class:"btn"+(lleno||cerca?" tag":""),type:"button",onclick:abrirPlanes}, ilimitado ? "Ver planes" : "Mejorar plan"));
     // Con pestañas el plan queda en otra hoja: si está lleno, se avisa también en Productos.
     marcarTab("plan", lleno ? "!" : "", lleno);
@@ -3367,8 +3369,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     }
     margen.oninput = pie;
     add.onclick = async ()=>{
-      const libres = usoPlan().libres;
-      if(elegidos.size > libres){ toast(libres>0 ? `Tu plan permite ${libres} producto(s) más` : "Llegaste al límite de tu plan"); if(libres<=0) abrirPlanes(); return; }
+      // Los productos de tiendas de confianza no cuentan para el límite del plan: se agregan todos.
       const r = await accionConf(add,"agregar",{ ids:[...elegidos], margen: parseMargen(margen.value) ?? 0 }, r=>r && r.creados ? `${r.creados} producto(s) agregados a tu tienda` : "No se agregó ninguno: ya no están disponibles");
       if(r) refrescarProductos();
     };

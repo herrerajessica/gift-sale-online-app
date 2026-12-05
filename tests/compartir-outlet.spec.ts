@@ -58,3 +58,17 @@ test.describe('REQ-043 Outlet aparte de la categoría y tipo que no está en la 
     await expect(page.locator('#grid .card .outlet-tag')).toHaveText(/outlet/i);
   });
 });
+
+test.describe('REQ-048 Los productos de tiendas de confianza no cuentan para el plan', () => {
+  test.skip(sinCuenta, 'Define TEST_USER y TEST_PASSWORD');
+
+  test('CP-130 El plan cuenta solo los productos propios visibles @REQ-048', async ({ page }) => {
+    await entrar(page, A.user, A.pass);
+    await irPestana(page, /Plan y cobros/);
+    const n = page.locator('#planBox .plan-n');
+    await expect(n).toBeVisible();
+    test.skip(/ilimitado/.test(await n.innerText()), 'La cuenta de prueba tiene un plan ilimitado');
+    const propios = await page.evaluate("S.products.filter(p => p.estado !== 'oculto' && !p.origenId).length");
+    await expect(n).toContainText(`${propios} de `);
+  });
+});
