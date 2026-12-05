@@ -2475,12 +2475,13 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
   }
 
   // ---------- Pestañas de la vendedora ----------
-  const TABS = ["productos","compartir","pedidos","clientes","confianza","plan","datos"], TAB_KEY = "vitrina-tab";
+  const TABS = ["productos","compartir","pedidos","clientes","confianza","hijas","plan","datos"], TAB_KEY = "vitrina-tab";
   function irTab(tab, guardar = true){
-    if(!TABS.includes(tab)) tab = "productos";
+    if(!TABS.includes(tab) || (tab==="hijas" && $("tabHijas").hidden)) tab = "productos";
     const main = document.querySelector("main"); main.dataset.tab = tab;
     document.querySelectorAll("#vtabs [data-tab]").forEach(b=>{ const on = b.dataset.tab === tab; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; });
     if(tab === "pedidos") $("pedidosBox").open = true;
+    if(tab === "hijas") pintarHijas();
     if(guardar){ try{ localStorage.setItem(TAB_KEY, tab); }catch(e){} }
     const nav = $("vtabs"); if(nav.getBoundingClientRect().top < 0) nav.scrollIntoView({ block:"start" });
   }
@@ -2516,7 +2517,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     pintarPanel(); cargarPanelConf();
   }
   // ----- Cuentas asistidas: la administración crea la tienda de una vendedora sin correo -----
-  function abrirCrearVendedora(){
+  function abrirCrearVendedora(madre){
     const ov=$("planOverlay"); ov.textContent=""; ov.hidden=false; delete ov.dataset.conf;
     const cerrar = ()=>{ ov.hidden=true; ov.textContent=""; };
     ov.onclick = e=>{ if(e.target===ov) cerrar(); };
@@ -2535,25 +2536,29 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     ok.onclick = async ()=>{
       err.hidden = true; ok.disabled = true; ok.textContent = "Creando…";
       try{
-        const r = await adminVendedoras("crear",{ nombre:nombre.value.trim(), slug:slug.value.trim(), usuario:usuario.value.trim(), whatsapp:wa.value.trim(), pais:pais.value, rubro:rubro.value });
-        try{ tiendasCache = await listarTiendas(); pintarPanel(); }catch(e){}
-        mostrarCuentaVendedora(r, wa.value.trim(), false);
+        const r = await adminVendedoras("crear",{ nombre:nombre.value.trim(), slug:slug.value.trim(), usuario:usuario.value.trim(), whatsapp:wa.value.trim(), pais:pais.value, rubro:rubro.value, ...(madre ? { madre } : {}) });
+        if(madre){ pintarHijas(); cargarConfianza().catch(()=>{}); }
+        else { try{ tiendasCache = await listarTiendas(); pintarPanel(); }catch(e){} }
+        mostrarCuentaVendedora(r, wa.value.trim(), false, !!madre);
       }catch(e){ err.textContent = (e && e.message) || "No se pudo crear la cuenta"; err.hidden = false; ok.disabled = false; ok.textContent = "Crear cuenta y tienda"; }
     };
-    ov.append(el("div",{class:"cart",role:"dialog","aria-modal":"true","aria-label":"Crear tienda para una vendedora",style:"display:grid;gap:10px"},
-      el("div",{class:"cart-head"}, el("h2",null,"Crear tienda para una vendedora"), el("button",{class:"btn",type:"button",onclick:cerrar},"Cerrar")),
-      el("p",{class:"note",style:"margin:0"},"Para vendedoras sin correo: entran con un usuario y una contraseña que tú les mandas por WhatsApp. La tienda queda aprobada y en el plan Free."),
+    if(madre && S.config && S.config.rubro) rubro.value = S.config.rubro;
+    ov.append(el("div",{class:"cart",role:"dialog","aria-modal":"true","aria-label": madre ? "Crear tienda hija" : "Crear tienda para una vendedora",style:"display:grid;gap:10px"},
+      el("div",{class:"cart-head"}, el("h2",null, madre ? "Crear tienda hija" : "Crear tienda para una vendedora"), el("button",{class:"btn",type:"button",onclick:cerrar},"Cerrar")),
+      el("p",{class:"note",style:"margin:0"}, madre
+        ? "Para una vendedora sin correo: entra con un usuario y una contraseña que tú le mandas por WhatsApp. Su tienda queda aprobada, en el plan Free y conectada con la tuya como tienda de confianza."
+        : "Para vendedoras sin correo: entran con un usuario y una contraseña que tú les mandas por WhatsApp. La tienda queda aprobada y en el plan Free."),
       el("label",{class:"f"},"Nombre de la tienda", nombre),
       el("label",{class:"f"},"Enlace de la tienda", slug),
       el("label",{class:"f"},"Usuario para entrar", usuario),
       el("label",{class:"f"},"WhatsApp de la vendedora", wa),
-      el("div",{class:"row2"}, el("label",{class:"f"},"Clientes en", pais), el("label",{class:"f"},"Qué vende", rubro)),
+      madre ? el("label",{class:"f"},"Qué vende", rubro) : el("div",{class:"row2"}, el("label",{class:"f"},"Clientes en", pais), el("label",{class:"f"},"Qué vende", rubro)),
       err,
       el("div",{class:"send"}, ok, el("button",{class:"btn",type:"button",onclick:cerrar},"Cancelar"))));
     nombre.focus();
   }
   /** Muestra usuario y contraseña con el mensaje listo para mandar por WhatsApp. */
-  function mostrarCuentaVendedora(r, whatsapp, esNueva){
+  function mostrarCuentaVendedora(r, whatsapp, esNueva, esHija){
     const ov=$("planOverlay"); ov.textContent=""; ov.hidden=false;
     const cerrar = ()=>{ ov.hidden=true; ov.textContent=""; };
     ov.onclick = null;   // la contraseña no se vuelve a mostrar: solo se cierra con el botón Cerrar
@@ -2570,7 +2575,73 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
         el("span",null,"Usuario"), el("b",{id:"cvUsuarioListo"}, r.usuario),
         el("span",null,"Contraseña"), el("b",{id:"cvClaveLista"}, r.clave)),
       el("p",{class:"note",style:"margin:0"}, "Mándale estos datos ahora: la contraseña no se vuelve a mostrar. Si la pierde, toca Nueva contraseña en su fila."),
+      esHija && !esNueva ? el("p",{class:"note",style:"margin:0"}, "Ya es tu tienda de confianza: compártele productos desde Tiendas de confianza › Compartir productos.") : null,
       el("div",{class:"send"}, num ? wa : null, copiar)));
+  }
+  // ----- Tiendas hijas: toda tienda con correo propio (y que no sea hija) crea tiendas para vendedoras sin correo -----
+  const puedeTenerHijas = t => !!t && !t.madre && !esAsistida(t.email);
+  let hijasCargando = false;
+  async function pintarHijas(){
+    const box = $("hijasBox"); if(!box || !S.canEdit || !puedeTenerHijas(S.config) || hijasCargando) return;
+    hijasCargando = true; box.hidden = false;
+    if(!box.childElementCount) box.append(el("p",{class:"note",style:"margin:0"},"Cargando tus tiendas hijas…"));
+    let r;
+    try{ r = await adminVendedoras("listar",{ madre:S.config.id }); }
+    catch(e){ box.textContent = ""; box.append(el("p",{class:"vt-vacio"}, "No se pudieron cargar tus tiendas hijas. " + ((e&&e.message)||""))); hijasCargando = false; return; }
+    hijasCargando = false;
+    box.textContent = "";
+    const n = r.hijas.length, lleno = r.limite!=null && n >= r.limite;
+    marcarTab("hijas", n, false);
+    box.append(el("div",{class:"hijas-head"},
+      el("h2",null,"Mis tiendas hijas"),
+      el("button",{class:"btn primary",type:"button",id:"crearHija",disabled: lleno ? "" : false,onclick:()=>abrirCrearVendedora(S.config.id)},"➕ Crear tienda hija")),
+      el("p",{class:"note",style:"margin:0"}, "Para vendedoras sin correo: tú creas su tienda y le mandas su usuario y contraseña por WhatsApp. Quedan conectadas contigo como tiendas de confianza para que les compartas productos.",
+        r.limite!=null ? ` Tu plan permite ${r.limite} tiendas hijas (tienes ${n}).` : ""),
+      lleno ? el("p",{class:"vt-aviso",style:"margin:0"}, "Llegaste al límite de tiendas hijas de tu plan. ", el("button",{class:"linkish",type:"button",onclick:()=>irTab("plan")},"Ver planes")) : null);
+    if(!n){ box.append(el("p",{class:"vt-vacio",style:"margin:0"},"Todavía no tienes tiendas hijas.")); return; }
+    for(const h of r.hijas){
+      const acts = el("div",{class:"hija-acts"});
+      if(h.usuario){
+        acts.append(el("button",{class:"btn",type:"button",onclick:async e=>{ const b=e.currentTarget; b.disabled=true;
+          try{ mostrarCuentaVendedora(await adminVendedoras("clave",{ tiendaId:h.id }), h.whatsapp, true, true); }
+          catch(err){ toast("No se pudo cambiar la contraseña: "+((err&&err.message)||"")); } finally{ b.disabled=false; } }},"Nueva contraseña"));
+        acts.append(el("button",{class:"btn",type:"button",onclick:()=>abrirIndependizar(h)}, h.independizando ? "Escribir código" : "Independizar"));
+      }
+      acts.append(el("a",{class:"btn",href:enlaceDe(h.id),target:"_blank",rel:"noopener",style:"text-decoration:none"},"Ver tienda"));
+      box.append(el("div",{class:"hija"},
+        el("div",{class:"hija-top"}, el("strong",null,h.nombre||h.id), el("span",{class:"pill "+h.estado}, ESTADO_TXT[h.estado]||h.estado)),
+        el("span",{class:"note",style:"margin:0"}, h.usuario ? `Usuario: ${h.usuario}` : "Entra con su propio correo", ` · ${h.productos} producto${h.productos===1?"":"s"} · Plan ${String(h.plan).charAt(0).toUpperCase()+String(h.plan).slice(1)}`),
+        h.independizando ? el("span",{class:"note",style:"margin:0;color:var(--hold)"}, `Esperando el código enviado a ${h.independizando}`) : null,
+        acts));
+    }
+  }
+  /** Independizar una hija: se envía un código a su correo y, al escribirlo, entra con ese correo y deja de ser hija. */
+  function abrirIndependizar(h){
+    const ov=$("planOverlay"); ov.textContent=""; ov.hidden=false; delete ov.dataset.conf;
+    const cerrar = ()=>{ ov.hidden=true; ov.textContent=""; };
+    ov.onclick = e=>{ if(e.target===ov) cerrar(); };
+    const correo = el("input",{id:"indCorreo",type:"email",inputmode:"email",placeholder:"correo@ejemplo.com",value:h.independizando||""});
+    const codigo = el("input",{id:"indCodigo",inputmode:"numeric",maxlength:"6",placeholder:"6 números",class:"codigo-6"});
+    const err = el("p",{class:"err",role:"alert",hidden:""});
+    const paso2 = el("div",{style:"display:grid;gap:8px",hidden: h.independizando ? false : ""},
+      el("p",{class:"note",style:"margin:0"},"Le enviamos un código a su correo. Pídeselo por WhatsApp y escríbelo aquí (vence en 30 minutos)."),
+      el("label",{class:"f"},"Código", codigo));
+    const enviar = el("button",{class:"btn",type:"button"}, h.independizando ? "Enviar otro código" : "Enviar código a su correo");
+    const confirmar = el("button",{class:"btn primary",type:"button",hidden: h.independizando ? false : ""},"Confirmar e independizar");
+    const mal = m=>{ err.textContent = m; err.hidden = false; };
+    enviar.onclick = async ()=>{ err.hidden = true; enviar.disabled = true;
+      try{ await adminVendedoras("independizar",{ tiendaId:h.id, correo:correo.value.trim() }); paso2.hidden = false; confirmar.hidden = false; enviar.textContent = "Enviar otro código"; codigo.focus(); toast("Código enviado"); }
+      catch(e){ mal((e&&e.message)||"No se pudo enviar el código"); } finally{ enviar.disabled = false; } };
+    confirmar.onclick = async ()=>{ err.hidden = true; confirmar.disabled = true;
+      try{ const r = await adminVendedoras("confirmarIndependencia",{ tiendaId:h.id, codigo:codigo.value.trim() }); cerrar(); toast(`${r.nombre} ya es independiente: entra con ${r.correo}`); pintarHijas(); }
+      catch(e){ mal((e&&e.message)||"No se pudo confirmar"); } finally{ confirmar.disabled = false; } };
+    ov.append(el("div",{class:"cart",role:"dialog","aria-modal":"true","aria-label":"Independizar tienda",style:"display:grid;gap:10px"},
+      el("div",{class:"cart-head"}, el("h2",null,`Independizar ${h.nombre}`), el("button",{class:"btn",type:"button",onclick:cerrar},"Cerrar")),
+      el("p",{class:"note",style:"margin:0"},"Desde ahora entrará con su propio correo (su contraseña sigue igual), recuperará su contraseña sola y podrá crear sus propias tiendas hijas. Se queda con su tienda, sus productos y sus pedidos. Siguen siendo tiendas de confianza."),
+      el("label",{class:"f"},"Correo de la vendedora", correo),
+      paso2, err,
+      el("div",{class:"send"}, confirmar, enviar)));
+    correo.focus();
   }
   function pintarPanel(){
     const cuenta = { todas: tiendasCache.length };
@@ -2581,7 +2652,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const lista = tiendasCache.filter(t=>panelFiltro==="todas" || (t.estado||"pendiente")===panelFiltro)
       .sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
     $("panelCount").textContent = `${tiendasCache.length} vitrinas en total`;
-    if(!$("crearVendedora")) $("panelFilter").before(el("button",{class:"btn primary",type:"button",id:"crearVendedora",style:"justify-self:start",onclick:abrirCrearVendedora},"➕ Crear tienda para una vendedora"));
+    if(!$("crearVendedora")) $("panelFilter").before(el("button",{class:"btn primary",type:"button",id:"crearVendedora",style:"justify-self:start",onclick:()=>abrirCrearVendedora()},"➕ Crear tienda para una vendedora"));
     const tb=$("panelRows"); tb.textContent="";
     if(!lista.length){ tb.append(el("tr",null, el("td",{colspan:"7",style:"color:var(--muted)"}, "No hay vitrinas en este grupo."))); return; }
     for(const t of lista){
@@ -2597,7 +2668,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
         catch(err){ toast("No se pudo cambiar la contraseña: " + ((err&&err.message)||"")); }
         finally{ b.disabled = false; } }},"Nueva contraseña"));
       tb.append(el("tr",null,
-        el("td",null, el("strong",null,t.nombre||t.id), el("br"), el("small",null,"?tienda="+t.id)),
+        el("td",null, el("strong",null,t.nombre||t.id), el("br"), el("small",null,"?tienda="+t.id), t.madre ? el("small",{style:"display:block;color:var(--muted)"},"Hija de "+t.madre) : null),
         el("td",null, esAsistida(t.email) ? el("span",null, "Usuario: ", el("b",null, t.email.split("@")[0]), el("br"), el("small",null,"(sin correo)")) : (t.email||"—")), el("td",null,t.whatsapp||"—"),
         el("td",null, el("span",{class:"pill "+est}, ESTADO_TXT[est])),
         el("td",null, planSelect(t)),
@@ -4046,12 +4117,14 @@ Puedes juntar varias: "CAR-002 precio 120 y stock 1". Siempre te muestro los cam
     show("myStoreBtn", !!ses.superadmin);
     $("myStoreBtn").onclick = ()=>{ location.hash=""; location.reload(); };
     bannerVendedora(tienda);
+    show("tabHijas", puedeTenerHijas(tienda));
     activarTabs();
     // La tienda de la administración no tiene límites: Plus sin vencimiento (se asigna sola la primera vez).
     if(ses.superadmin && !(esSinVencimiento(tienda) && tienda.plan==="plus")){
       try{ tienda.planVence = await cambiarPlanTienda(tienda.id, "plus", true); tienda.plan = "plus"; }catch(e){ console.warn("Plan de la administración:", e); }
     }
     S.config = tienda; actualizarPlan(); pintarCobros(); cargarPedidos(); pintarConfBox(); cargarConfianza();
+    if(document.querySelector("main").dataset.tab === "hijas") pintarHijas();
     if(tienda.stripeAccountId && !tienda.cobrosActivos && !params.get("cobros")){
       estadoCobros().then(r=>{ if(r.cobrosActivos){ S.config = { ...S.config, cobrosActivos:true }; pintarCobros(); } }).catch(()=>{});
     }

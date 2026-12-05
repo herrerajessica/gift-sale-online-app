@@ -201,9 +201,15 @@ backend.stripeWebhook.addEnvironment('CLIENTE_TABLE', tablaCliente.tableName);
 const vendedorasFn = backend.vendedoras.resources.lambda;
 tablaTienda.grantReadWriteData(vendedorasFn);
 backend.vendedoras.addEnvironment('TIENDA_TABLE', tablaTienda.tableName);
+// Tiendas hijas: cuenta sus productos y las conecta con la madre como tiendas de confianza.
+tablaProducto.grantReadData(vendedorasFn);
+tablaConfianza.grantReadWriteData(vendedorasFn);
+vendedorasFn.addToRolePolicy(new PolicyStatement({ actions: ['dynamodb:Query'], resources: [`${tablaProducto.tableArn}/index/*`] }));
+backend.vendedoras.addEnvironment('PRODUCTO_TABLE', tablaProducto.tableName);
+backend.vendedoras.addEnvironment('CONFIANZA_TABLE', tablaConfianza.tableName);
 backend.vendedoras.addEnvironment('USER_POOL_ID', backend.auth.resources.userPool.userPoolId);
 vendedorasFn.addToRolePolicy(new PolicyStatement({
-  actions: ['cognito-idp:AdminCreateUser', 'cognito-idp:AdminSetUserPassword', 'cognito-idp:ListUsers'],
+  actions: ['cognito-idp:AdminCreateUser', 'cognito-idp:AdminSetUserPassword', 'cognito-idp:AdminUpdateUserAttributes', 'cognito-idp:ListUsers'],
   resources: [backend.auth.resources.userPool.userPoolArn],
 }));
 
