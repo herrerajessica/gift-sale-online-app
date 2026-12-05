@@ -1,4 +1,4 @@
-import { defineFunction } from '@aws-amplify/backend';
+import { defineFunction, secret } from '@aws-amplify/backend';
 
 // Cuentas creadas por la administración para vendedoras sin correo: usuario + contraseña.
 export const vendedoras = defineFunction({
@@ -8,4 +8,9 @@ export const vendedoras = defineFunction({
   entry: './handler.ts',
   timeoutSeconds: 20,
   memoryMB: 256,
+  environment: {
+    // Código por correo para independizar una tienda hija.
+    RESEND_API_KEY: secret('RESEND_API_KEY'),
+    CORREO_REMITENTE: 'Showroomcito <pedidos@showroomcito.com>',
+  },
 });

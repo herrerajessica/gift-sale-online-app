@@ -74,6 +74,8 @@ const schema = a.schema({
       // Búsquedas en internet del asistente por día (cada una tiene costo aparte en AWS)
       webDia: a.string().authorization(soloLecturaDueña),
       webUsos: a.integer().authorization(soloLecturaDueña),
+      // Tienda hija: id de la tienda madre que la creó (vacío = tienda independiente)
+      madre: a.string().authorization(soloLecturaDueña),
     })
     .authorization((allow) => [allow.owner(), allow.group('SUPERADMIN')]),
 
@@ -330,13 +332,14 @@ const schema = a.schema({
     .authorization((allow) => [allow.guest(), allow.authenticated()]),
 
   // La clienta envió su pedido por WhatsApp: se anota para que la vendedora confirme lo vendido con un toque.
-  // Cuentas asistidas (solo la administración): crear la cuenta y la tienda de una vendedora sin correo, o darle una contraseña nueva.
+  // Cuentas asistidas y tiendas hijas: la administración o una tienda madre (con correo propio) crea tiendas para vendedoras
+  // sin correo, les da contraseña nueva y puede independizarlas. La función revisa quién puede hacer cada cosa.
   adminVendedoras: a
     .mutation()
     .arguments({ accion: a.string().required(), datos: a.string() })
     .returns(a.string())
     .handler(a.handler.function(vendedoras))
-    .authorization((allow) => [allow.group('SUPERADMIN')]),
+    .authorization((allow) => [allow.authenticated()]),
 
   pedidoWhatsapp: a
     .mutation()
