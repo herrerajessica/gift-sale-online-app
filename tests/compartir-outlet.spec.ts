@@ -1,0 +1,59 @@
+import { test, expect } from '@playwright/test';
+import { A, entrar, irPestana, enVistaPrevia, PREVIEW } from './support/app';
+
+// Compartir con tiendas de confianza eligiendo qué y con quién; Outlet como atributo; tipo "Otro".
+// En la página real ninguna prueba guarda cambios: los diálogos se cierran con Cancelar o Escape.
+
+const sinCuenta = !enVistaPrevia && (!A.user || !A.pass);
+
+test.describe('REQ-042 Compartir todos, por categoría o uno por uno, eligiendo a quién', () => {
+  test.skip(sinCuenta, 'Define TEST_USER y TEST_PASSWORD');
+
+  test('CP-119 El diálogo Compartir productos ofrece qué compartir y con quién @REQ-042', async ({ page }) => {
+    await entrar(page, A.user, A.pass);
+    await irPestana(page, /Tiendas de confianza/);
+    const boton = page.locator('#confShare');
+    test.skip(!(await boton.waitFor({ timeout: 15_000 }).then(() => true, () => false)), 'La cuenta de prueba no tiene tiendas de confianza');
+    await boton.click();
+    const dlg = page.getByRole('dialog', { name: 'Compartir con tiendas de confianza' });
+    await expect(dlg).toBeVisible();
+    for (const t of ['Todos mis productos', 'Por categoría', 'Elegir uno por uno']) await expect(dlg.getByText(t)).toBeVisible();
+    await expect(dlg.locator('.comp-quien input[type=checkbox]').first()).toBeChecked();
+    await dlg.getByText('Por categoría').click();
+    const compartir = dlg.locator('.send .btn.primary');
+    await expect(compartir).toBeDisabled();                      // sin categoría elegida no hay nada que compartir
+    await dlg.locator('.comp-cats .chip').first().click();
+    await expect(compartir).toHaveText(/^Compartir \d+/);
+    await dlg.locator('.comp-quien input[type=checkbox]').first().uncheck();
+    if ((await dlg.locator('.comp-quien input[type=checkbox]').count()) === 1) await expect(compartir).toBeDisabled();
+    await dlg.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dlg).toBeHidden();
+  });
+});
+
+test.describe('REQ-043 Outlet aparte de la categoría y tipo que no está en la lista', () => {
+  test.skip(sinCuenta, 'Define TEST_USER y TEST_PASSWORD');
+
+  test('CP-120 Al editar un producto se puede marcar Outlet y escribir otro tipo @REQ-043', async ({ page }) => {
+    await entrar(page, A.user, A.pass);
+    await page.locator('#grid .card button.open').first().click();
+    await expect(page.locator('#eOutlet')).toBeVisible();
+    await page.locator('#eTipo').selectOption('__otro__');
+    await expect(page.locator('#eTipoOtro')).toBeVisible();
+    await page.keyboard.press('Escape');                          // no se guarda nada
+  });
+
+  test('CP-121 La clienta filtra los productos Outlet con su propio botón @REQ-043', async ({ page }) => {
+    test.skip(!enVistaPrevia, 'Solo en la vista previa (marca un producto como Outlet)');
+    await page.goto(`${PREVIEW}#demo-vendedora`);
+    await expect(page.locator('#grid .card').first()).toBeVisible();
+    await page.evaluate(async () => { const w = window as any; const x = w.S.products.find((q: any) => !q.origenId && q.estado === 'disponible'); await w.S.db.doc('productos/' + x.id).update({ outlet: true }); });
+    await page.goto(`${PREVIEW}#demo-cliente`);
+    await page.waitForLoadState('load'); await page.waitForTimeout(800);
+    const chip = page.locator('#cats .chip.outlet');
+    await expect(chip).toBeVisible();
+    await chip.click();
+    await expect(page.locator('#grid .card')).toHaveCount(1);
+    await expect(page.locator('#grid .card .outlet-tag')).toHaveText(/outlet/i);
+  });
+});

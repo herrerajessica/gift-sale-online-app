@@ -7,7 +7,7 @@ export const B = { user: process.env.TEST_USER_B ?? '', pass: process.env.TEST_P
 
 // Solo para revisar las pruebas sin internet: PREVIEW_FILE apunta a la vista previa (un solo HTML con datos
 // de ejemplo). En GitHub Actions no se define y las pruebas usan la página real (BASE_URL).
-const PREVIEW = process.env.PREVIEW_FILE ?? '';
+export const PREVIEW = process.env.PREVIEW_FILE ?? '';
 export const enVistaPrevia = !!PREVIEW;
 
 export async function abrirInicio(page: Page) {

@@ -107,7 +107,11 @@ const schema = a.schema({
       creado: a.float(),
       // Tiendas de confianza: la dueña del producto lo comparte con sus tiendas de confianza
       // y fija cuánto le paga la revendedora por cada unidad (en la moneda de su tienda).
+      // Outlet: atributo del producto (liquidación o descuento permanente), aparte de la categoría
+      outlet: a.boolean(),
       compartido: a.boolean(),
+      // Con qué tiendas de confianza se comparte (ids). Vacío = con todas, también las que se conecten después.
+      compartidoCon: a.string().array(),
       precioReventa: a.float(),
       // Oferta con fecha de fin: mientras ofertaHasta (fecha en ms) no pase, se cobra precioOferta; después, el precio normal.
       precioOferta: a.float(),
@@ -237,7 +241,7 @@ const schema = a.schema({
 
   clasificarFotos: a
     .query()
-    .arguments({ paths: a.string().array().required(), idioma: a.string(), rubro: a.string() })
+    .arguments({ paths: a.string().array().required(), idioma: a.string(), rubro: a.string(), grupo: a.boolean() })
     .returns(a.string())
     .handler(a.handler.function(clasificar))
     .authorization((allow) => [allow.authenticated()]),

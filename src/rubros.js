@@ -18,6 +18,10 @@ export const TIPOS = [
   ['Anillo', 'Relojes y joyería', 'ANI', 'anillo'], ['Perfume', 'Perfumes y belleza', 'PER', 'perfume|colonia|fragancia|eau de'], ['Body splash', 'Perfumes y belleza', 'BSP', 'body splash|splash|mist'],
   ['Crema', 'Perfumes y belleza', 'CRE', 'crema|locion|loción'], ['Maquillaje', 'Perfumes y belleza', 'MAQ', 'maquillaje|labial|rubor|sombras|delineador|mascara de pestanas'],
   ['Cuidado de piel', 'Perfumes y belleza', 'PIE', 'serum|limpiador|protector solar|bloqueador'],
+  ['Medias', 'Ropa', 'MED', 'medias|calcetines'], ['Sombrero', 'Accesorios', 'SOM', 'sombrero'],
+  ['Juguete', 'Juguetes', 'JUG', 'juguete|juguetes|muneca|munecas|carrito|lego|bloques'], ['Peluche', 'Juguetes', 'PEL', 'peluche|peluches'],
+  ['Audífonos', 'Electrónica', 'AUD', 'audifonos|auriculares|headphones'], ['Accesorio de celular', 'Electrónica', 'ACL', 'cargador|cable|funda|case|power bank'],
+  ['Decoración', 'Hogar', 'DEC', 'decoracion|adorno|cuadro|vela|velas'], ['Cocina y mesa', 'Hogar', 'COC', 'taza|vaso|tomatodo|termo|plato|platos'],
 ];
 
 // Rubros: lo que elige la vendedora al crear la tienda. "cats" = categorías que usa (vacío = todas).

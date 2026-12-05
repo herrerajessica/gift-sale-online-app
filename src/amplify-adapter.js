@@ -97,6 +97,15 @@ export function limpiarSlug(s) {
 }
 
 export async function miTienda(sub, usuario = '', superadmin = false) {
+  // El dueño se guarda como "<sub>::<usuario>". Con Google el usuario es "google_…": se acepta cualquiera de las dos partes.
+  const partes = (t) => String(t.owner || '').split('::');
+  const esMia = (t) => !!t && (partes(t)[0] === sub || (!!usuario && partes(t).includes(usuario)));
+  const clave = 'vitrina-mi-tienda:' + sub;
+  // Camino rápido: la tienda que se abrió la última vez en este navegador (sin revisar todas las tiendas).
+  try {
+    const id = localStorage.getItem(clave);
+    if (id) { const t = check(await client.models.Tienda.get({ id }, { authMode: 'userPool' })); if (esMia(t)) return t; }
+  } catch { /* se busca en la lista */ }
   const items = [];
   let nextToken = null;
   do {
@@ -104,12 +113,12 @@ export async function miTienda(sub, usuario = '', superadmin = false) {
     items.push(...(check(r) || []));
     nextToken = r.nextToken;
   } while (nextToken);
-  // El dueño se guarda como "<sub>::<usuario>". Con Google el usuario es "google_…":
-  // se acepta cualquiera de las dos partes. La lista ya viene filtrada por dueña (salvo SUPERADMIN).
-  const partes = (t) => String(t.owner || '').split('::');
-  return items.find((t) => partes(t)[0] === sub)
-    || (usuario && items.find((t) => partes(t).includes(usuario)))
+  // La lista ya viene filtrada por dueña (salvo SUPERADMIN, que ve todas).
+  const t = items.find((x) => partes(x)[0] === sub)
+    || (usuario && items.find((x) => partes(x).includes(usuario)))
     || (!superadmin && items.length === 1 ? items[0] : null);
+  try { if (t) localStorage.setItem(clave, t.id); else localStorage.removeItem(clave); } catch { /* sin almacenamiento */ }
+  return t;
 }
 
 export async function crearTienda({ slug, nombre, whatsapp, email, pais = 'PE', moneda, rubro = 'moda' }) {
@@ -173,7 +182,9 @@ const toProducto = (it) => ({
   estado: it.estado || 'disponible',
   creado: it.creado || 0,
   // Tiendas de confianza
+  outlet: !!it.outlet,
   compartido: !!it.compartido,
+  compartidoCon: Array.isArray(it.compartidoCon) ? it.compartidoCon.filter(Boolean) : [],
   precioReventa: typeof it.precioReventa === 'number' ? it.precioReventa : null,
   // Oferta con fecha de fin. En la vendedora vienen precioOferta y ofertaHasta tal cual están guardados;
   // en el catálogo público "precio" ya es el de oferta y "precioAntes" el normal.
@@ -336,7 +347,7 @@ export async function agruparFotos(paths) {
 export const ai = {
   async json(_prompt, opts) {
     const paths = [].concat((opts && opts.images) || []).filter((p) => typeof p === 'string');
-    const r = await client.queries.clasificarFotos({ paths, idioma: (opts && opts.idioma) || 'es', rubro: (opts && opts.rubro) || 'moda' }, { authMode: 'userPool' });
+    const r = await client.queries.clasificarFotos({ paths, idioma: (opts && opts.idioma) || 'es', rubro: (opts && opts.rubro) || 'moda', ...(opts && opts.grupo ? { grupo: true } : {}) }, { authMode: 'userPool' });
     const d = check(r);
     return typeof d === 'string' ? JSON.parse(d) : d;
   },
