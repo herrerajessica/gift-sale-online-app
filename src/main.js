@@ -2509,7 +2509,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
   async function abrirPanel(){
     quitarTabs();
     // El panel de la dueña muestra solo la administración: se ocultan los recuadros de su propia tienda.
-    show("vitrina", false); show("storeBanner", false); show("onboard", false); show("confBox", false);
+    show("vitrina", false); show("storeBanner", false); show("onboard", false); show("confBox", false); show("hijasBox", false);
     show("planBox", false); show("planAviso", false); show("pedidosVacio", false); show("cobrosBox", false); show("pedidosBox", false); show("settings", false); show("asisBtn", false);
     show("panel", true);
     $("panelRows").textContent = ""; $("panelCount").textContent = "Cargando vitrinas…";
@@ -2536,13 +2536,18 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     ok.onclick = async ()=>{
       err.hidden = true; ok.disabled = true; ok.textContent = "Creando…";
       try{
-        const r = await adminVendedoras("crear",{ nombre:nombre.value.trim(), slug:slug.value.trim(), usuario:usuario.value.trim(), whatsapp:wa.value.trim(), pais:pais.value, rubro:rubro.value, ...(madre ? { madre } : {}) });
-        if(madre){ pintarHijas(); cargarConfianza().catch(()=>{}); }
+        const madreFinal = madre || (comoHija && comoHija.checked ? miTiendaAdmin.id : null);
+        const r = await adminVendedoras("crear",{ nombre:nombre.value.trim(), slug:slug.value.trim(), usuario:usuario.value.trim(), whatsapp:wa.value.trim(), pais:pais.value, rubro:rubro.value, ...(madreFinal ? { madre:madreFinal } : {}) });
+        if(madreFinal) cargarConfianza().catch(()=>{});
+        if(madre) pintarHijas();
         else { try{ tiendasCache = await listarTiendas(); pintarPanel(); }catch(e){} }
-        mostrarCuentaVendedora(r, wa.value.trim(), false, !!madre);
+        mostrarCuentaVendedora(r, wa.value.trim(), false, !!madreFinal);
       }catch(e){ err.textContent = (e && e.message) || "No se pudo crear la cuenta"; err.hidden = false; ok.disabled = false; ok.textContent = "Crear cuenta y tienda"; }
     };
     if(madre && S.config && S.config.rubro) rubro.value = S.config.rubro;
+    // Desde el panel: por defecto la tienda nace como hija de la tienda de la administración (conectada).
+    const miTiendaAdmin = !madre && puedeTenerHijas(S.config) ? S.config : null;
+    const comoHija = miTiendaAdmin ? el("input",{type:"checkbox",id:"cvComoHija",checked:""}) : null;
     ov.append(el("div",{class:"cart",role:"dialog","aria-modal":"true","aria-label": madre ? "Crear tienda hija" : "Crear tienda para una vendedora",style:"display:grid;gap:10px"},
       el("div",{class:"cart-head"}, el("h2",null, madre ? "Crear tienda hija" : "Crear tienda para una vendedora"), el("button",{class:"btn",type:"button",onclick:cerrar},"Cerrar")),
       el("p",{class:"note",style:"margin:0"}, madre
@@ -2553,6 +2558,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       el("label",{class:"f"},"Usuario para entrar", usuario),
       el("label",{class:"f"},"WhatsApp de la vendedora", wa),
       madre ? el("label",{class:"f"},"Qué vende", rubro) : el("div",{class:"row2"}, el("label",{class:"f"},"Clientes en", pais), el("label",{class:"f"},"Qué vende", rubro)),
+      comoHija ? el("label",{class:"chk"}, comoHija, `Hacerla tienda hija de ${miTiendaAdmin.nombre || miTiendaAdmin.id} (conectada para compartirle productos)`) : null,
       err,
       el("div",{class:"send"}, ok, el("button",{class:"btn",type:"button",onclick:cerrar},"Cancelar"))));
     nombre.focus();
@@ -2579,7 +2585,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       el("div",{class:"send"}, num ? wa : null, copiar)));
   }
   // ----- Tiendas hijas: toda tienda con correo propio (y que no sea hija) crea tiendas para vendedoras sin correo -----
-  const puedeTenerHijas = t => !!t && !t.madre && !esAsistida(t.email);
+  const puedeTenerHijas = t => !!t && !!t.id && !t.madre && !esAsistida(t.email);
   let hijasCargando = false;
   async function pintarHijas(){
     const box = $("hijasBox"); if(!box || !S.canEdit || !puedeTenerHijas(S.config) || hijasCargando) return;
@@ -2607,6 +2613,9 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
           catch(err){ toast("No se pudo cambiar la contraseña: "+((err&&err.message)||"")); } finally{ b.disabled=false; } }},"Nueva contraseña"));
         acts.append(el("button",{class:"btn",type:"button",onclick:()=>abrirIndependizar(h)}, h.independizando ? "Escribir código" : "Independizar"));
       }
+      acts.prepend(el("button",{class:"btn primary",type:"button",onclick:async e=>{ const b=e.currentTarget; b.disabled=true;
+        try{ if(!S.conf || !S.conf.relaciones.some(r=>r.tienda===h.id && r.estado==="aceptada")) await cargarConfianza(); }catch(err){}
+        finally{ b.disabled=false; } abrirCompartir(null, h.id); }},"Compartir productos"));
       acts.append(el("a",{class:"btn",href:enlaceDe(h.id),target:"_blank",rel:"noopener",style:"text-decoration:none"},"Ver tienda"));
       box.append(el("div",{class:"hija"},
         el("div",{class:"hija-top"}, el("strong",null,h.nombre||h.id), el("span",{class:"pill "+h.estado}, ESTADO_TXT[h.estado]||h.estado)),
@@ -2662,6 +2671,10 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       if(est!=="aprobada") acts.append(el("button",{class:"btn primary",type:"button",onclick:()=>acc("aprobada","Vitrina aprobada")}, "Aprobar"));
       if(est!=="suspendida") acts.append(el("button",{class:"btn danger",type:"button",onclick:()=>acc("suspendida","Vitrina suspendida")}, "Suspender"));
       acts.append(el("a",{class:"btn",href:enlaceDe(t.id),target:"_blank",rel:"noopener",style:"text-decoration:none"},"Ver"));
+      if(esAsistida(t.email) && !t.madre && puedeTenerHijas(S.config) && t.id!==S.config.id) acts.append(el("button",{class:"btn primary",type:"button",onclick:async e=>{
+        const b = e.currentTarget; b.disabled = true;
+        try{ await adminVendedoras("adoptar",{ tiendaId:t.id, madre:S.config.id }); t.madre = S.config.id; toast(`${t.nombre||t.id} ahora es hija de ${S.config.nombre||S.config.id}`); cargarConfianza().catch(()=>{}); pintarPanel(); }
+        catch(err){ toast("No se pudo: " + ((err&&err.message)||"")); b.disabled = false; } }}, `Hacer hija de ${S.config.nombre||S.config.id}`));
       if(esAsistida(t.email)) acts.append(el("button",{class:"btn",type:"button",onclick:async e=>{
         const b = e.currentTarget; b.disabled = true;
         try{ mostrarCuentaVendedora(await adminVendedoras("clave",{ tiendaId:t.id }), t.whatsapp, true); }
@@ -3214,8 +3227,9 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     if(nuevosRev && !hayInv && !urgente) $("confBtn").className = "btn primary";
     $("confBtn").onclick = ()=>abrirConfianza(hayInv ? "tiendas" : urgente ? "cuentas" : nuevosRev ? "revender" : "tiendas");
     // Compartir mis productos (todos, por categoría o uno por uno) cuando ya tengo tiendas de confianza.
-    show("confShare", !!(c && c.relaciones.some(r=>r.estado==="aceptada")));
-    $("confShare").onclick = ()=>abrirCompartir(null);
+    // Siempre visible: si todavía no hay tiendas conectadas, el diálogo explica cómo conectar una.
+    show("confShare", !!S.canEdit);
+    $("confShare").onclick = async ()=>{ if(!S.conf){ try{ await cargarConfianza(); }catch(e){} } abrirCompartir(null); };
     pintarAvisoCompartidos();
   }
   // En Productos: aviso con las fotos de lo que te compartieron y un botón para agregarlos.
@@ -3319,7 +3333,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       }
     }
     sec.append(el("p",{class:"note",style:"margin:0"}, c.compartidosPorMi ? `Compartes ${c.compartidosPorMi} producto(s).` : "Todavía no compartes productos."),
-      el("button",{class:"btn primary",type:"button",onclick:()=>abrirCompartir(null)},"Compartir productos"));
+      el("button",{class:"btn primary",type:"button",onclick:async ()=>{ if(!S.conf){ try{ await cargarConfianza(); }catch(e){} } abrirCompartir(null); }},"Compartir productos"));
   }
   function tabRevender(sec, c){
     if(!c.relaciones.some(r=>r.estado==="aceptada")){ sec.append(el("p",{class:"note",style:"margin:0"},"Primero conéctate con una tienda de confianza en la pestaña Tiendas.")); return; }
@@ -3413,17 +3427,19 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
   }
   // Compartir con tiendas de confianza: qué (todos, por categoría o los marcados en "Editar varios") y con quién.
   // compartidoCon vacío = con todas mis tiendas de confianza (también las que se conecten después).
-  function abrirCompartir(ids){
+  function abrirCompartir(ids, soloTienda){
     const ov=$("planOverlay"); ov.textContent=""; ov.hidden=false; delete ov.dataset.conf;
     const cerrar = ()=>{ ov.hidden=true; ov.textContent=""; };
     ov.onclick = e=>{ if(e.target===ov) cerrar(); };
     const tiendas = S.conf ? S.conf.relaciones.filter(r=>r.estado==="aceptada") : [];
     // Sin tiendas de confianza todavía: primero hay que invitar a una (antes se compartía igual y el aviso llegaba después).
     if(S.conf && !tiendas.length){
-      ov.append(el("div",{class:"cart",role:"dialog","aria-modal":"true","aria-label":"Compartir con tiendas de confianza"},
-        el("div",{class:"cart-head"}, el("h2",null,"Primero invita a una tienda"), el("button",{class:"btn",type:"button",onclick:cerrar},"Cerrar")),
-        el("p",{style:"margin:0"}, "Compartir sirve para que otras vendedoras de confianza revendan tus productos. Todavía no tienes ninguna conectada."),
-        el("button",{class:"btn primary",type:"button",onclick:()=>{ cerrar(); abrirConfianza("tiendas"); }},"Buscar e invitar una tienda")));
+      const hijas = puedeTenerHijas(S.config);
+      ov.append(el("div",{class:"cart",role:"dialog","aria-modal":"true","aria-label":"Compartir con tiendas de confianza",style:"display:grid;gap:10px"},
+        el("div",{class:"cart-head"}, el("h2",null,"Primero conecta una tienda"), el("button",{class:"btn",type:"button",onclick:cerrar},"Cerrar")),
+        el("p",{style:"margin:0"}, "Compartir sirve para que otras vendedoras revendan tus productos. Todavía no tienes ninguna tienda conectada."),
+        hijas ? el("button",{class:"btn primary",type:"button",onclick:()=>{ cerrar(); irTab("hijas"); abrirCrearVendedora(S.config.id); }},"Crear una tienda hija (para una vendedora sin correo)") : null,
+        el("button",{class:"btn" + (hijas ? "" : " primary"),type:"button",onclick:()=>{ cerrar(); abrirConfianza("tiendas"); }},"Invitar a una tienda que ya existe")));
       return;
     }
     const propiosTodos = S.products.filter(p=>!esCopia(p) && p.estado!=="vendido");
@@ -3447,7 +3463,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       el("label",{class:"comp-op"}, el("input",{type:"radio",name:"compQue",value:"uno",onchange:()=>{ cerrar(); irTab("productos"); $("selectBtn").click(); setTimeout(()=>{ const d=[...document.querySelectorAll("#bulk .bulk-seccion")].find(x=>/Compartir/.test(x.textContent)); if(d) d.open = true; }, 100); toast("Marca los productos y toca Compartir (en 📣 Compartir y mensajes)"); }}), el("span",null, el("b",null,"Elegir uno por uno"), " (marcas los productos en tu lista)")));
     chips.hidden = true;
     // 2. Con quién
-    const quien = tiendas.map(r=>({ r, cb: el("input",{type:"checkbox",checked:""}) }));
+    const quien = tiendas.map(r=>({ r, cb: el("input",{type:"checkbox",checked: !soloTienda || r.tienda===soloTienda ? "" : false}) }));
     const quienBox = el("div",{class:"comp-quien"}, ...quien.map(({r,cb})=>el("label",{class:"chk"}, cb, r.nombre || r.tienda)));
     quien.forEach(({cb})=>cb.onchange = ()=>pinta());
     // 3. Precio para revendedoras

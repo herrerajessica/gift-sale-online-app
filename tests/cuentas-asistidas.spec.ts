@@ -28,6 +28,27 @@ test.describe('REQ-046 Cuentas para vendedoras sin correo', () => {
     await expect(page.getByRole('dialog', { name: 'Datos para entrar' })).toBeVisible();
   });
 
+  test('CP-129 Una tienda suelta sin correo se une como hija de la tienda de la administración @REQ-047', async ({ page }) => {
+    test.skip(!enVistaPrevia, 'Solo en la vista previa (crea y une una tienda)');
+    await abrirPanelDuena(page, A.user, A.pass);
+    await page.locator('#crearVendedora').click();
+    const dlg = page.getByRole('dialog', { name: 'Crear tienda para una vendedora' });
+    await dlg.getByLabel('Nombre de la tienda').fill('Suelta QA');
+    const comoHija = page.locator('#cvComoHija');
+    test.skip(!(await comoHija.count()), 'La administración no tiene tienda propia en esta vista previa');
+    await expect(comoHija).toBeChecked();                         // por defecto nace como hija
+    await comoHija.uncheck();
+    await dlg.getByRole('button', { name: 'Crear cuenta y tienda' }).click();
+    await page.getByRole('dialog', { name: 'Datos para entrar' }).getByRole('button', { name: 'Cerrar' }).click();
+    await page.locator('#panelFilter .chip', { hasText: 'Aprobadas' }).click();
+    const fila = page.locator('#panelRows tr', { hasText: 'Suelta QA' });
+    const unir = fila.getByRole('button', { name: /^Hacer hija de/ });
+    test.skip(!(await unir.count()), 'La administración no tiene tienda propia en esta vista previa');
+    await unir.click();
+    await expect(fila).toContainText('Hija de');
+    await expect(unir).toHaveCount(0);
+  });
+
   test('CP-125 El panel de la dueña tiene el botón para crear tiendas de vendedoras @REQ-046', async ({ page }) => {
     test.skip(!enVistaPrevia && (!A.user || !A.pass), 'Define TEST_USER y TEST_PASSWORD (cuenta SUPERADMIN)');
     await abrirPanelDuena(page, A.user, A.pass);

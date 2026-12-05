@@ -215,6 +215,29 @@ async function confirmarIndependencia(d: Item, q: Quien) {
   return { ok: true, correo, slug: h.id, nombre: h.nombre };
 }
 
+/** La administración une una tienda sin correo que estaba suelta a una tienda madre (y las conecta como de confianza). */
+async function adoptar(d: Item, q: Quien) {
+  if (!q.superadmin) fallo('No autorizado');
+  const h = await leerTienda(String(d.tiendaId || ''));
+  if (!h) return fallo('La tienda no existe');
+  if (h.madre) fallo('Esa tienda ya es hija de otra tienda');
+  if (!esAsistida(h.email)) fallo('Solo se pueden unir tiendas creadas sin correo');
+  const madre = await madreAutorizada(String(d.madre || ''), q, false);
+  if (madre.id === h.id) fallo('Una tienda no puede ser hija de sí misma');
+  const moneda = (t: Item) => (t.pais !== 'US' && t.moneda === 'PEN' ? 'PEN' : 'USD');
+  if (moneda(madre) !== moneda(h)) fallo('Solo se pueden unir tiendas que usan la misma moneda');
+  const ahora = new Date().toISOString();
+  await ddb.send(new UpdateCommand({ TableName: TIENDA(), Key: { id: h.id }, UpdateExpression: 'SET madre = :m, updatedAt = :a', ExpressionAttributeValues: { ':m': madre.id, ':a': ahora } }));
+  const [a, b] = madre.id < h.id ? [madre.id, h.id] : [h.id, madre.id];
+  await ddb.send(new UpdateCommand({
+    TableName: CONFIANZA(), Key: { id: `${a}|${b}` },
+    UpdateExpression: 'SET tiendaA = :a, tiendaB = :b, invita = if_not_exists(invita, :m), estado = :e, #t = :tn, createdAt = if_not_exists(createdAt, :ahora), updatedAt = :ahora',
+    ExpressionAttributeNames: { '#t': '__typename' },
+    ExpressionAttributeValues: { ':a': a, ':b': b, ':m': madre.id, ':e': 'aceptada', ':tn': 'Confianza', ':ahora': ahora },
+  }));
+  return { ok: true, madre: madre.id };
+}
+
 export const handler = async (event: Evento) => {
   const sub = event.identity?.sub;
   if (!sub) fallo('No autorizado');
@@ -229,6 +252,7 @@ export const handler = async (event: Evento) => {
       case 'clave': return JSON.stringify(await nuevaClave(d, q));
       case 'independizar': return JSON.stringify(await independizar(d, q));
       case 'confirmarIndependencia': return JSON.stringify(await confirmarIndependencia(d, q));
+      case 'adoptar': return JSON.stringify(await adoptar(d, q));
       default: return fallo('Acción desconocida');
     }
   } catch (e: any) {
