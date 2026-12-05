@@ -17,8 +17,9 @@ import { fondo } from './functions/fondo/resource';
 import { asistente } from './functions/asistente/resource';
 import { confianza } from './functions/confianza/resource';
 import { clientes } from './functions/clientes/resource';
+import { vendedoras } from './functions/vendedoras/resource';
 
-const backend = defineBackend({ auth, data, storage, clasificar, catalogo, pagos, stripeWebhook, fondo, asistente, confianza, clientes, preSignUp });
+const backend = defineBackend({ auth, data, storage, clasificar, catalogo, pagos, stripeWebhook, fondo, asistente, confianza, clientes, vendedoras, preSignUp });
 
 const bucket = backend.storage.resources.bucket;
 const tablas = backend.data.resources.tables;
@@ -195,6 +196,16 @@ tablaCliente.grantReadWriteData(pagosFn);
 backend.pagos.addEnvironment('CLIENTE_TABLE', tablaCliente.tableName);
 tablaCliente.grantReadWriteData(webhookFn);
 backend.stripeWebhook.addEnvironment('CLIENTE_TABLE', tablaCliente.tableName);
+
+// --- Cuentas asistidas: la administración crea la cuenta y la tienda de una vendedora sin correo ---
+const vendedorasFn = backend.vendedoras.resources.lambda;
+tablaTienda.grantReadWriteData(vendedorasFn);
+backend.vendedoras.addEnvironment('TIENDA_TABLE', tablaTienda.tableName);
+backend.vendedoras.addEnvironment('USER_POOL_ID', backend.auth.resources.userPool.userPoolId);
+vendedorasFn.addToRolePolicy(new PolicyStatement({
+  actions: ['cognito-idp:AdminCreateUser', 'cognito-idp:AdminSetUserPassword', 'cognito-idp:ListUsers'],
+  resources: [backend.auth.resources.userPool.userPoolArn],
+}));
 
 // --- Pre sign-up (Google): buscar la cuenta con el mismo correo y enlazarla ---
 // Sin el ARN exacto del grupo de usuarios para no crear una dependencia circular (el grupo usa esta función).

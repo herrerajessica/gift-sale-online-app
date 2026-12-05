@@ -462,3 +462,19 @@ export async function cambiarPlanTienda(id, plan, sinVencimiento = false) {
   check(await client.models.Tienda.update({ id, plan, planVence }, { authMode: 'userPool' }));
   return planVence;
 }
+
+// ---------- Cuentas asistidas (solo la administración) ----------
+// Vendedoras sin correo: entran con un usuario; por dentro se usa un correo interno que no existe.
+export const DOMINIO_ASISTIDO = 'vendedoras.showroomcito.com';
+/** "verdurasrosa" → "verdurasrosa@vendedoras.showroomcito.com"; un correo de verdad queda igual. */
+export const usuarioACorreo = (s) => {
+  const t = String(s || '').trim();
+  if (!t || t.includes('@')) return t;
+  return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '') + '@' + DOMINIO_ASISTIDO;
+};
+export const esAsistida = (email) => String(email || '').toLowerCase().endsWith('@' + DOMINIO_ASISTIDO);
+export async function adminVendedoras(accion, datos) {
+  const r = await client.mutations.adminVendedoras({ accion, datos: JSON.stringify(datos || {}) }, { authMode: 'userPool' });
+  const d = check(r);
+  return typeof d === 'string' ? JSON.parse(d) : d;
+}

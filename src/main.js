@@ -5,6 +5,7 @@ import {
   googleDisponible, entrarConGoogle, alVolverDeGoogle, cerrarSesion,
   PLANES, planVigente, tieneFondoIA, pagarPlan, quitarFondo, asistente, buscarInternet, interpretarDictado, cancelarPlan, conectarCobros, estadoCobros, pagarPedido, pedidoYape, pedidoWhatsapp, actualizarPedido,
   miTiendaActual, listarPedidos, cambiarEstadoPedido, cambiarPlanTienda, esSinVencimiento, confianza, refrescarProductos, preguntarTienda, traducirTextos, clienteCuenta, listarClientes,
+  usuarioACorreo, esAsistida, adminVendedoras,
 } from './amplify-adapter.js';
 import { interpretarComando } from './comandos.js';
 import { qrCanvas } from './qr.js';
@@ -2111,6 +2112,9 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       ? { login:["Sign in","Sign in"], signup:["Create account","Create account"], confirm:["Check your email","Verify"], newPassword:["New password","Save and sign in"], olvido:["Reset password","Send me a code"], reset:["Create your new password","Save and sign in"] }
       : { login:["Entrar","Entrar"], signup:["Crear cuenta","Crear cuenta"], confirm:["Verifica tu correo","Verificar"], newPassword:["Nueva contraseña","Guardar y entrar"], olvido:["Recuperar contraseña","Enviarme un código"], reset:["Crea tu nueva contraseña","Guardar y entrar"] })[p];
     $("authTitle").textContent = t[0]; $("loginBtn").textContent = t[1];
+    // Al entrar se acepta el usuario de una cuenta creada por la administración; al registrarse, solo correo.
+    $("emailRow").querySelector("span").textContent = p==="signup" ? ti("Correo","Email") : ti("Correo o usuario","Email or username");
+    $("loginEmail").type = p==="signup" ? "email" : "text";
     show("emailRow", p==="login"||p==="signup"||p==="olvido"); show("passRow", p==="login"||p==="signup");
     show("codeRow", p==="confirm"||p==="reset"); show("resendCode", p==="confirm"||p==="reset"); show("newPassRow", p==="newPassword"||p==="reset");
     show("authSwitch", p!=="confirm" && p!=="newPassword"); show("olvideBtn", p==="login");
@@ -2207,13 +2211,15 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
   }
   $("login").addEventListener("submit", async e=>{
     e.preventDefault(); loginErr(""); $("loginBtn").disabled=true;
-    const email=$("loginEmail").value.trim(), pass=$("loginPass").value;
+    // Entrar u olvidar la contraseña: también con el usuario de una cuenta creada por la administración (sin correo).
+    const escrito=$("loginEmail").value.trim(), email=(paso==="login"||paso==="olvido") ? usuarioACorreo(escrito) : escrito, pass=$("loginPass").value;
     try{
       if(paso==="login"){
-        if(!email||!pass) return loginErr("Escribe tu correo y tu contraseña");
+        if(!email||!pass) return loginErr("Escribe tu correo (o tu usuario) y tu contraseña");
         await trasLogin(await signIn({ username: email, password: pass }));
       } else if(paso==="signup"){
         if(!email||!pass) return loginErr("Escribe tu correo y una contraseña");
+        if(!email.includes("@")) return loginErr("Para crear tu cuenta escribe tu correo. Si no tienes correo, pide a Showroomcito que te cree la cuenta.");
         if(!passCumple(pass)) return loginErr("A tu contraseña le falta algo de la lista: complétala hasta que todo tenga ✓");
         if($("loginPass2").value!==pass) return loginErr("Las dos contraseñas no coinciden. Usa 👁 para revisarlas.");
         const r = await signUp({ username: email, password: pass, options:{ userAttributes:{ email } } });
@@ -2227,6 +2233,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
         else { pasoAuth("login","Correo verificado. Ahora entra con tu contraseña."); $("loginEmail").value=correoPendiente; }
       } else if(paso==="olvido"){
         if(!email) return loginErr("Escribe el correo de tu cuenta");
+        if(esAsistida(email)) return loginErr("Tu cuenta la creó Showroomcito: pídele por WhatsApp a quien te la dio una contraseña nueva.");
         try{ await resetPassword({ username: email }); }
         catch(e){ if(e && e.name==="UserNotFoundException") return loginErr("No encontramos una cuenta con ese correo. Revisa que esté bien escrito."); throw e; }
         correoPendiente = email;
@@ -2508,6 +2515,63 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     try{ tiendasCache = await listarTiendas(); }catch(e){ $("panelCount").textContent = "No se pudieron cargar las vitrinas: " + ((e&&e.message)||""); return; }
     pintarPanel(); cargarPanelConf();
   }
+  // ----- Cuentas asistidas: la administración crea la tienda de una vendedora sin correo -----
+  function abrirCrearVendedora(){
+    const ov=$("planOverlay"); ov.textContent=""; ov.hidden=false; delete ov.dataset.conf;
+    const cerrar = ()=>{ ov.hidden=true; ov.textContent=""; };
+    ov.onclick = e=>{ if(e.target===ov) cerrar(); };
+    const nombre = el("input",{id:"cvNombre",maxlength:"60",placeholder:"Ej. Verduras Rosa"});
+    const slug = el("input",{id:"cvSlug",maxlength:"40",placeholder:"verduras-rosa",autocapitalize:"off",spellcheck:"false"});
+    const usuario = el("input",{id:"cvUsuario",maxlength:"30",placeholder:"verdurasrosa",autocapitalize:"off",spellcheck:"false"});
+    const wa = el("input",{id:"cvWa",inputmode:"tel",placeholder:"+51 986 639 533"});
+    const pais = el("select",{id:"cvPais"}, el("option",{value:"PE"},"Perú (soles, Yape)"), el("option",{value:"US"},"Estados Unidos (dólares)"));
+    const rubro = el("select",{id:"cvRubro"}); RUBROS.forEach(r=>rubro.append(el("option",{value:r.id}, r.nombre)));
+    let slugTocado = false, usuarioTocado = false;
+    nombre.oninput = ()=>{ if(!slugTocado) slug.value = limpiarSlug(nombre.value); if(!usuarioTocado) usuario.value = slug.value.replace(/-/g,""); };
+    slug.oninput = ()=>{ slugTocado = true; slug.value = limpiarSlug(slug.value); if(!usuarioTocado) usuario.value = slug.value.replace(/-/g,""); };
+    usuario.oninput = ()=>{ usuarioTocado = true; usuario.value = usuario.value.toLowerCase().replace(/[^a-z0-9]/g,""); };
+    const err = el("p",{class:"err",role:"alert",hidden:""});
+    const ok = el("button",{class:"btn primary",type:"button"},"Crear cuenta y tienda");
+    ok.onclick = async ()=>{
+      err.hidden = true; ok.disabled = true; ok.textContent = "Creando…";
+      try{
+        const r = await adminVendedoras("crear",{ nombre:nombre.value.trim(), slug:slug.value.trim(), usuario:usuario.value.trim(), whatsapp:wa.value.trim(), pais:pais.value, rubro:rubro.value });
+        try{ tiendasCache = await listarTiendas(); pintarPanel(); }catch(e){}
+        mostrarCuentaVendedora(r, wa.value.trim(), false);
+      }catch(e){ err.textContent = (e && e.message) || "No se pudo crear la cuenta"; err.hidden = false; ok.disabled = false; ok.textContent = "Crear cuenta y tienda"; }
+    };
+    ov.append(el("div",{class:"cart",role:"dialog","aria-modal":"true","aria-label":"Crear tienda para una vendedora",style:"display:grid;gap:10px"},
+      el("div",{class:"cart-head"}, el("h2",null,"Crear tienda para una vendedora"), el("button",{class:"btn",type:"button",onclick:cerrar},"Cerrar")),
+      el("p",{class:"note",style:"margin:0"},"Para vendedoras sin correo: entran con un usuario y una contraseña que tú les mandas por WhatsApp. La tienda queda aprobada y en el plan Free."),
+      el("label",{class:"f"},"Nombre de la tienda", nombre),
+      el("label",{class:"f"},"Enlace de la tienda", slug),
+      el("label",{class:"f"},"Usuario para entrar", usuario),
+      el("label",{class:"f"},"WhatsApp de la vendedora", wa),
+      el("div",{class:"row2"}, el("label",{class:"f"},"Clientes en", pais), el("label",{class:"f"},"Qué vende", rubro)),
+      err,
+      el("div",{class:"send"}, ok, el("button",{class:"btn",type:"button",onclick:cerrar},"Cancelar"))));
+    nombre.focus();
+  }
+  /** Muestra usuario y contraseña con el mensaje listo para mandar por WhatsApp. */
+  function mostrarCuentaVendedora(r, whatsapp, esNueva){
+    const ov=$("planOverlay"); ov.textContent=""; ov.hidden=false;
+    const cerrar = ()=>{ ov.hidden=true; ov.textContent=""; };
+    ov.onclick = null;   // la contraseña no se vuelve a mostrar: solo se cierra con el botón Cerrar
+    const sitio = location.origin;
+    const texto = esNueva
+      ? `Hola 👋 Tu nueva contraseña de Showroomcito:\n\n👤 Usuario: *${r.usuario}*\n🔑 Contraseña: *${r.clave}*\n\nEntra en ${sitio}`
+      : `¡Hola! 👋 Ya está lista tu tienda *${r.nombre}* en Showroomcito.\n\nPara entrar y subir tus productos:\n🌐 ${sitio}\n👤 Usuario: *${r.usuario}*\n🔑 Contraseña: *${r.clave}*\n\nTu tienda para compartir con tus clientas:\n🛍️ ${enlaceDe(r.slug)}`;
+    const num = String(whatsapp||"").replace(/\D/g,"");
+    const wa = el("a",{class:"btn primary",href:"https://wa.me/"+num+"?text="+encodeURIComponent(texto),target:"_blank",rel:"noopener",style:"text-decoration:none"},"Enviar por WhatsApp");
+    const copiar = el("button",{class:"btn",type:"button",onclick:async()=>{ try{ await navigator.clipboard.writeText(texto); toast("Mensaje copiado"); }catch(e){ toast("No se pudo copiar"); } }},"Copiar mensaje");
+    ov.append(el("div",{class:"cart",role:"dialog","aria-modal":"true","aria-label":"Datos para entrar",style:"display:grid;gap:10px"},
+      el("div",{class:"cart-head"}, el("h2",null, esNueva ? "Contraseña nueva" : "¡Tienda creada!"), el("button",{class:"btn",type:"button",onclick:cerrar},"Cerrar")),
+      el("div",{class:"cuenta-datos-vend"},
+        el("span",null,"Usuario"), el("b",{id:"cvUsuarioListo"}, r.usuario),
+        el("span",null,"Contraseña"), el("b",{id:"cvClaveLista"}, r.clave)),
+      el("p",{class:"note",style:"margin:0"}, "Mándale estos datos ahora: la contraseña no se vuelve a mostrar. Si la pierde, toca Nueva contraseña en su fila."),
+      el("div",{class:"send"}, num ? wa : null, copiar)));
+  }
   function pintarPanel(){
     const cuenta = { todas: tiendasCache.length };
     tiendasCache.forEach(t=>{ const e=t.estado||"pendiente"; cuenta[e]=(cuenta[e]||0)+1; });
@@ -2517,6 +2581,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const lista = tiendasCache.filter(t=>panelFiltro==="todas" || (t.estado||"pendiente")===panelFiltro)
       .sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
     $("panelCount").textContent = `${tiendasCache.length} vitrinas en total`;
+    if(!$("crearVendedora")) $("panelFilter").before(el("button",{class:"btn primary",type:"button",id:"crearVendedora",style:"justify-self:start",onclick:abrirCrearVendedora},"➕ Crear tienda para una vendedora"));
     const tb=$("panelRows"); tb.textContent="";
     if(!lista.length){ tb.append(el("tr",null, el("td",{colspan:"7",style:"color:var(--muted)"}, "No hay vitrinas en este grupo."))); return; }
     for(const t of lista){
@@ -2526,9 +2591,14 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       if(est!=="aprobada") acts.append(el("button",{class:"btn primary",type:"button",onclick:()=>acc("aprobada","Vitrina aprobada")}, "Aprobar"));
       if(est!=="suspendida") acts.append(el("button",{class:"btn danger",type:"button",onclick:()=>acc("suspendida","Vitrina suspendida")}, "Suspender"));
       acts.append(el("a",{class:"btn",href:enlaceDe(t.id),target:"_blank",rel:"noopener",style:"text-decoration:none"},"Ver"));
+      if(esAsistida(t.email)) acts.append(el("button",{class:"btn",type:"button",onclick:async e=>{
+        const b = e.currentTarget; b.disabled = true;
+        try{ mostrarCuentaVendedora(await adminVendedoras("clave",{ tiendaId:t.id }), t.whatsapp, true); }
+        catch(err){ toast("No se pudo cambiar la contraseña: " + ((err&&err.message)||"")); }
+        finally{ b.disabled = false; } }},"Nueva contraseña"));
       tb.append(el("tr",null,
         el("td",null, el("strong",null,t.nombre||t.id), el("br"), el("small",null,"?tienda="+t.id)),
-        el("td",null,t.email||"—"), el("td",null,t.whatsapp||"—"),
+        el("td",null, esAsistida(t.email) ? el("span",null, "Usuario: ", el("b",null, t.email.split("@")[0]), el("br"), el("small",null,"(sin correo)")) : (t.email||"—")), el("td",null,t.whatsapp||"—"),
         el("td",null, el("span",{class:"pill "+est}, ESTADO_TXT[est])),
         el("td",null, planSelect(t)),
         el("td",null, el("small",null, t.createdAt ? new Date(t.createdAt).toLocaleDateString("es-PE") : "")),

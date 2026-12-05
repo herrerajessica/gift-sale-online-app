@@ -6,6 +6,7 @@ import { fondo } from '../functions/fondo/resource';
 import { asistente } from '../functions/asistente/resource';
 import { confianza } from '../functions/confianza/resource';
 import { clientes } from '../functions/clientes/resource';
+import { vendedoras } from '../functions/vendedoras/resource';
 
 /**
  * Aislamiento por vendedora:
@@ -329,6 +330,14 @@ const schema = a.schema({
     .authorization((allow) => [allow.guest(), allow.authenticated()]),
 
   // La clienta envió su pedido por WhatsApp: se anota para que la vendedora confirme lo vendido con un toque.
+  // Cuentas asistidas (solo la administración): crear la cuenta y la tienda de una vendedora sin correo, o darle una contraseña nueva.
+  adminVendedoras: a
+    .mutation()
+    .arguments({ accion: a.string().required(), datos: a.string() })
+    .returns(a.string())
+    .handler(a.handler.function(vendedoras))
+    .authorization((allow) => [allow.group('SUPERADMIN')]),
+
   pedidoWhatsapp: a
     .mutation()
     .arguments({
