@@ -44,6 +44,14 @@ export function compartidoPara(original: Item, tienda: string) {
   return !con.length || con.includes(String(tienda || ''));
 }
 
+/** Datos que la copia siempre toma del original (la revendedora solo cambia nombre, precio, estado y descripción). */
+export const CAMPOS_ESPEJO = ['categoria', 'publico', 'tipo', 'marca', 'talla', 'condicion', 'outlet'] as const;
+export function espejo(o: Item) {
+  const r: Item = {};
+  for (const k of CAMPOS_ESPEJO) r[k] = k === 'outlet' ? !!o[k] : (o[k] || '');
+  return r;
+}
+
 export function originalVendible(copia: Item, original: Item | undefined, relacionOk: boolean) {
   if (!original || !relacionOk) return null;
   if (original.tiendaId !== copia.origenTienda || !compartidoPara(original, copia.tiendaId)) return null;

@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { DeleteCommand, GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { ddb, PRODUCTO, CONFIANZA, REVENTA, TIENDA, leerTienda, subDe } from '../shared/tablas';
-import { parDe, monedaDe, leerRelacion, leerProductos, originalVendible, compartidoPara, registrarReventa } from '../shared/reventa';
+import { parDe, monedaDe, leerRelacion, leerProductos, originalVendible, compartidoPara, registrarReventa, espejo, CAMPOS_ESPEJO } from '../shared/reventa';
 import { enviarCorreo } from '../shared/correo';
 
 type Identidad = { sub?: string; groups?: string[] | null } | null | undefined;
@@ -87,6 +87,18 @@ async function listar(t: Item) {
   for (const c of misCopias) {
     const o = originales.get(String(c.origenId));
     const ok = originalVendible(c, o, activas.has(String(c.origenTienda)));
+    // Si la dueña cambió categoría, "para quién", tipo, marca, talla, condición u outlet, la copia se pone al día.
+    if (o && o.tiendaId === c.origenTienda) {
+      const e = espejo(o), cambios = CAMPOS_ESPEJO.filter((k) => (k === 'outlet' ? !!c[k] : (c[k] || '')) !== e[k]);
+      if (cambios.length) {
+        await ddb.send(new UpdateCommand({
+          TableName: PRODUCTO(), Key: { id: c.id },
+          UpdateExpression: 'SET ' + cambios.map((k, i) => `#k${i} = :v${i}`).join(', ') + ', updatedAt = :u',
+          ExpressionAttributeNames: Object.fromEntries(cambios.map((k, i) => [`#k${i}`, k])),
+          ExpressionAttributeValues: { ...Object.fromEntries(cambios.map((k, i) => [`:v${i}`, e[k]])), ':u': new Date().toISOString() },
+        }));
+      }
+    }
     copias[String(c.id)] = {
       disponible: !!ok, tienda: c.origenTienda, tiendaNombre: nombres.get(String(c.origenTienda)) || c.origenTienda,
       stock: o && typeof o.stock === 'number' ? o.stock : null, estado: o ? o.estado || 'disponible' : 'borrado',
