@@ -57,7 +57,7 @@ import { RUBROS, TIPOS, tiposDe, categoriaDeTipo, prefijoDeTipo, tipoDeTexto, ma
     document.querySelectorAll(".foot .legales a").forEach((a,i)=>{ a.textContent = en ? ["Privacy","Terms"][i] : ["Privacidad","Términos"][i]; });
     const ad = document.getElementById("adminLink"); if(ad) ad.textContent = en ? "Have things to sell? Create your showroom" : "¿Tienes cosas para vender? Crea tu showroom";
     document.documentElement.lang = en ? "en" : "es";
-    const lb = $("langBtn"); lb.textContent = en ? "Español" : "English"; lb.setAttribute("aria-label", en ? "Ver en español" : "See in English");
+    const lb = $("langBtn"); lb.textContent = en ? "Español" : "English"; lb.setAttribute("aria-label", en ? "Ver en español" : "See in English");    $("entrarBtn").textContent = en ? "Sign in" : "Entrar";
   }
   const descr = p => (traducido(p) && p.trDescripcion) || p.descripcion || "";
   const tx = (es, en) => EN() ? en : es;
@@ -2145,7 +2145,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     $("verPass").setAttribute("aria-pressed", String(ver)); $("verPass").setAttribute("aria-label", ver ? "Ocultar contraseña" : "Mostrar contraseña");
     $("verPass").textContent = ver ? "🙈" : "👁";
   };
-  function abrirAuth(p){ show("landing", false); show("login", true); pasoAuth(p, p==="signup" ? ti("Crea tu cuenta con tu correo. Te enviaremos un código para confirmar que es tuyo.","Create your account with your email. We'll send you a code to confirm it's yours.") : ""); $("login").scrollIntoView({block:"start"}); (p==="confirm"?$("loginCode"):$("loginEmail")).focus(); }
+  function abrirAuth(p){ show("landing", false); show("entrarBtn", false); show("login", true); pasoAuth(p, p==="signup" ? ti("Crea tu cuenta con tu correo. Te enviaremos un código para confirmar que es tuyo.","Create your account with your email. We'll send you a code to confirm it's yours.") : ""); $("login").scrollIntoView({block:"start"}); (p==="confirm"?$("loginCode"):$("loginEmail")).focus(); }
   $("googleBtn").onclick = async ()=>{
     $("googleBtn").disabled = true; loginErr("");
     try{ await entrarConGoogle(); }   // la página se va a Google y vuelve sola
@@ -2177,10 +2177,11 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
   document.querySelectorAll(".l-moneda .chip").forEach(b=>b.onclick = ()=>pintarPlanesLanding(b.dataset.moneda));
   pintarPlanesLanding(/^en-US/i.test(navigator.language||"") ? "USD" : "PEN");
   $("goLogin").onclick = ()=>abrirAuth("login");
+  $("entrarBtn").onclick = ()=>abrirAuth("login");
   $("authSwitch").onclick = ()=>pasoAuth(paso==="login"?"signup":"login");
   $("olvideBtn").onclick = ()=>{ pasoAuth("olvido",ti("Escribe el correo de tu cuenta y te enviaremos un código para crear una contraseña nueva.","Enter your account email and we'll send you a code to create a new password.")); $("loginEmail").focus(); };
   $("verNewPass").onclick = ()=>{ const ver = $("newPass").type==="password"; $("newPass").type = ver ? "text" : "password"; $("verNewPass").setAttribute("aria-pressed", String(ver)); $("verNewPass").setAttribute("aria-label", ver ? "Ocultar contraseña" : "Mostrar contraseña"); $("verNewPass").textContent = ver ? "🙈" : "👁"; };
-  $("loginCancel").onclick = ()=>{ show("login", false); if(!slugPublico) show("landing", true); };
+  $("loginCancel").onclick = ()=>{ show("login", false); if(!slugPublico){ show("landing", true); show("entrarBtn", true); } };
   $("logoutBtn").onclick = async ()=>{
     $("logoutBtn").disabled = true;
     let conGoogle = false;
@@ -4072,7 +4073,7 @@ Puedes juntar varias: "CAR-002 precio 120 y stock 1". Siempre te muestro los cam
     // Regreso desde Google: esperar a que Amplify termine de abrir la sesión.
     if(params.has("code") && params.has("state")){
       try{ sessionStorage.removeItem("google-reintento"); }catch(e){}
-      show("landing", false); show("vitrina", false);
+      show("landing", false); show("entrarBtn", false); show("vitrina", false);
       toast("Entrando con tu cuenta de Google…");
       await new Promise(res=>{
         const listo = ()=>{ parar(); res(); };
@@ -4095,7 +4096,7 @@ Puedes juntar varias: "CAR-002 precio 120 y stock 1". Siempre te muestro los cam
       iniciarVitrina();
       return;
     }
-    if(!ses.logged){ show("landing", true); show("vitrina", false); show("langBtn", true); aplicarIdiomaInicio(); pintarPlanesLanding(monedaLanding); if(location.hash==="#entrar" || params.get("venta")) abrirAuth("login"); return; }
+    if(!ses.logged){ show("landing", true); show("entrarBtn", true); show("vitrina", false); show("langBtn", true); aplicarIdiomaInicio(); pintarPlanesLanding(monedaLanding); if(location.hash==="#entrar" || params.get("venta")) abrirAuth("login"); return; }
 
     let tienda = null;
     // Mientras se busca la tienda se muestra un aviso (antes la página quedaba en blanco varios segundos).
