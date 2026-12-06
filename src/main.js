@@ -3376,7 +3376,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
           el("small",null,[x.marca, x.talla ? "Talla "+x.talla : "", condTxt(x.condicion)].filter(Boolean).join(" · ") || " "),
           el("span",null, x.precioReventa!=null ? `Te cuesta ${money(x.precioReventa)}` : "Precio a consultar", el("small",null," · "+extra)))));
     }
-    const margen = el("input",{inputmode:"decimal",value:"25",style:"width:80px","aria-label":"Tu ganancia en porcentaje"});
+    const margen = el("input",{inputmode:"decimal",value:"0",style:"width:80px","aria-label":"Tu ganancia en porcentaje"});
     const ej = el("span",{class:"note",style:"margin:0"});
     const add = el("button",{class:"btn primary",type:"button"},"Agregar a mi tienda");
     const todos = el("button",{class:"btn",type:"button"},"Elegir todos");
