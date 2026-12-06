@@ -400,7 +400,7 @@ import { RUBROS, TIPOS, tiposDe, categoriaDeTipo, prefijoDeTipo, tipoDeTexto, ma
     borrar.onclick = async ()=>{
       borrar.disabled = true; borrar.textContent = "Borrando…";
       const ids = [...marcados];
-      const fails = await runPool(ids, async id=>{ const p = S.products.find(x=>x.id===id); await S.db.doc("productos/"+id).delete(); if(p) await deletePhotos(p.fotos||[]); quitarFilaLote(id); });
+      const fails = await runPool(ids, async id=>{ const p = S.products.find(x=>x.id===id); await S.db.doc("productos/"+id).delete(); if(p && !esCopia(p)) await deletePhotos(p.fotos||[]); quitarFilaLote(id); });
       cerrar(); S.sel.clear(); render();
       toast(fails ? `Se borraron ${ids.length-fails}; ${fails} no se pudieron borrar` : `${ids.length} repetido${ids.length===1?"":"s"} borrado${ids.length===1?"":"s"}`);
     };
@@ -1296,7 +1296,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
         acc.append(el("div",{class:"borrar-si"}, "¿Borrar?",
           el("span",{style:"display:flex;gap:6px"},
             el("button",{class:"btn danger",type:"button",onclick:async()=>{
-              try{ const pr = S.products.find(x=>x.id===id); await S.db.doc("productos/"+id).delete(); if(pr) deletePhotos(pr.fotos||[]); quitarFilaLote(id); toast("Producto borrado"); }
+              try{ const pr = S.products.find(x=>x.id===id); await S.db.doc("productos/"+id).delete(); if(pr && !esCopia(pr)) deletePhotos(pr.fotos||[]); quitarFilaLote(id); toast("Producto borrado"); }
               catch(e){ toast("No se pudo borrar. Intenta de nuevo."); }
             }},"Sí"),
             el("button",{class:"btn",type:"button",onclick:()=>{ acc.textContent=""; acc.append(btnBorrar); }},"No"))));
@@ -1514,7 +1514,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
           el("label",{class:"f"},`Precio para revendedoras (${simbolo()})`, el("input",{id:"ePrecioRev",inputmode:"decimal",value:v("ePrecioRev",p.precioReventa==null?"":String(p.precioReventa)),placeholder: p.precio!=null ? "Ej. "+redondeoRev(p.precio*0.85) : "Lo que te pagan por unidad"})),
           el("span",{class:"note",style:"margin:0"},"Es lo que te pagan por cada unidad que vendan. Ellas le ponen su propio precio a sus clientes."))
       );
-      const conf = el("span",{class:"confirm",hidden:""},"¿Borrar este producto?", el("button",{class:"btn danger",type:"button",onclick:async()=>{ await S.db.doc("productos/"+p.id).delete(); deletePhotos(fotos); closeSheet(); toast("Producto borrado"); }},"Sí, borrar"), el("button",{class:"btn",type:"button",onclick:()=>{conf.hidden=true;}},"No"));
+      const conf = el("span",{class:"confirm",hidden:""},"¿Borrar este producto?", el("button",{class:"btn danger",type:"button",onclick:async()=>{ await S.db.doc("productos/"+p.id).delete(); if(!esCopia(p)) deletePhotos(fotos); closeSheet(); toast("Producto borrado"); }},"Sí, borrar"), el("button",{class:"btn",type:"button",onclick:()=>{conf.hidden=true;}},"No"));
       side.append(el("div",{class:"actions"},
         el("button",{class:"btn danger",type:"button",onclick:()=>{conf.hidden=false;}},"Borrar"),
         el("div",{style:"display:flex;gap:8px"}, el("button",{class:"btn",type:"button",onclick:closeSheet},"Cerrar"),
@@ -2270,6 +2270,8 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const slow = setTimeout(()=>{ if(!S.loaded){ $("emptyTitle").textContent="La vitrina tarda en responder"; $("emptyText").textContent="Revisa tu conexión. Los productos aparecerán en cuanto se conecte."; } },10000);
     db.collection("productos").orderBy("creado","desc").onSnapshot(snap=>{
       S.products = snap.docs.map(d=>({id:d.id, ...d.data()}));
+      // Si cambió cuántos productos de tiendas de confianza tiene (agregó o borró), se actualiza "Para revender".
+      { const nc = S.canEdit ? S.products.filter(esCopia).length : 0; if(S.canEdit && S.nCopias!=null && nc!==S.nCopias && S.conf) cargarConfianza(); S.nCopias = nc; }
       if(!snap.metadata.fromCache){ S.loaded=true; clearTimeout(slow); }
       else if(S.products.length) S.loaded=true;
       for(const id of [...S.sel]) if(!S.products.some(p=>p.id===id)) S.sel.delete(id);
@@ -3259,7 +3261,8 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const ov=$("planOverlay"); ov.hidden=false; ov.dataset.conf="1";
     ov.onclick = e=>{ if(e.target===ov) cerrarConfianza(); };
     pintarConfianza();
-    if(!S.conf) cargarConfianza();
+    // Siempre se vuelve a leer: si borró productos agregados de otra tienda, vuelven a aparecer para agregar.
+    cargarConfianza();
   }
   function cerrarConfianza(){ const ov=$("planOverlay"); ov.hidden=true; ov.textContent=""; delete ov.dataset.conf; }
   function pintarConfianza(){
