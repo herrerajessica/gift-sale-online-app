@@ -72,3 +72,30 @@ test.describe('REQ-048 Los productos de tiendas de confianza no cuentan para el 
     await expect(n).toContainText(`${propios} de `);
   });
 });
+
+test.describe('REQ-049 Volver a agregar productos de una tienda de confianza después de borrarlos', () => {
+  test('CP-131 Si borra un producto agregado de otra tienda, puede volver a agregarlo @REQ-049', async ({ page }) => {
+    test.skip(!enVistaPrevia, 'Solo en la vista previa (agrega y borra productos)');
+    await entrar(page, A.user, A.pass);
+    const abrirRevender = async () => {
+      await irPestana(page, /Tiendas de confianza/);
+      await page.locator('#confBtn').click();
+      const d = page.getByRole('dialog', { name: 'Tiendas de confianza' });
+      await d.getByRole('button', { name: /^Para revender/ }).click();
+      return d;
+    };
+    let dlg = await abrirRevender();
+    const libres = dlg.locator('.rv-list input[type=checkbox]:not([disabled])');
+    await expect(libres.first()).toBeVisible();
+    const antes = await libres.count();
+    await libres.first().check();
+    await dlg.getByRole('button', { name: /^Agregar/ }).click();
+    await expect.poll(() => page.evaluate('S.products.filter(x => x.origenId).length')).toBeGreaterThan(0);
+    await dlg.getByRole('button', { name: 'Cerrar' }).first().click();
+    await expect(dlg).toBeHidden();
+    await page.evaluate("Promise.all(S.products.filter(x => x.origenId).map(x => S.db.doc('productos/' + x.id).delete()))");
+    await expect.poll(() => page.evaluate('S.products.filter(x => x.origenId).length')).toBe(0);
+    dlg = await abrirRevender();
+    await expect(dlg.locator('.rv-list input[type=checkbox]:not([disabled])')).toHaveCount(antes);
+  });
+});
