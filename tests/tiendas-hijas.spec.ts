@@ -52,3 +52,25 @@ test.describe('REQ-047 Tiendas hijas', () => {
     await expect(dlg).toBeHidden();
   });
 });
+
+test.describe('REQ-050 Una tienda hija desconectada se vuelve a conectar', () => {
+  test('CP-132 Compartir productos en una hija desconectada la vuelve a conectar y la deja elegida @REQ-050', async ({ page }) => {
+    test.skip(!enVistaPrevia, 'Solo en la vista previa (crea una tienda y corta su conexión)');
+    await entrar(page, A.user, A.pass);
+    await irPestana(page, /Mis tiendas hijas/);
+    await page.locator('#crearHija').click();
+    const dlg = page.getByRole('dialog', { name: 'Crear tienda hija' });
+    await dlg.getByLabel('Nombre de la tienda').fill('Hija Desconectada');
+    await dlg.getByRole('button', { name: 'Crear cuenta y tienda' }).click();
+    await page.getByRole('dialog', { name: 'Datos para entrar' }).getByRole('button', { name: 'Cerrar' }).click();
+    await page.evaluate("ST.confianza = ST.confianza.filter(r => r.tiendaA !== 'hija-desconectada' && r.tiendaB !== 'hija-desconectada'); guardar()");
+    await irPestana(page, /Productos/);
+    await irPestana(page, /Mis tiendas hijas/);
+    const fila = page.locator('#hijasBox .hija', { hasText: 'Hija Desconectada' });
+    await expect(fila).toContainText('No está conectada');
+    await fila.getByRole('button', { name: 'Compartir productos' }).click();
+    const sd = page.getByRole('dialog', { name: 'Compartir con tiendas de confianza' });
+    const caja = sd.locator('.comp-quien label', { hasText: 'Hija Desconectada' }).locator('input');
+    await expect(caja).toBeChecked();
+  });
+});

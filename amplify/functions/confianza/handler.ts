@@ -340,6 +340,9 @@ async function cortarEntre(a: string, b: string) {
 async function cortar(t: Item, d: Item) {
   const slug = limpiarSlug(d.slug);
   if (!slug) fallo('Falta la tienda');
+  // Madre e hija siempre están conectadas: para separarlas se usa Independizar (así no se pierden los productos).
+  const otra = await leerTienda(slug);
+  if (t.madre === slug || (otra && otra.madre === t.id)) fallo('Es tu tienda hija o tu tienda madre: no se puede cortar la conexión. Para separarlas, usa Independizar en Mis tiendas hijas.');
   return cortarEntre(t.id, slug);
 }
 
