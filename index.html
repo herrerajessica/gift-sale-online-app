@@ -578,6 +578,10 @@ html,body{overflow-x:clip}
 .pill.blanco{background:var(--surface);color:var(--ink);box-shadow:0 10px 30px -12px rgba(22,32,58,.35);padding-right:8px}
 .pill.blanco i{font-style:normal;width:40px;height:40px;border-radius:999px;background:#F4A51C;color:#16203A;display:grid;place-items:center;font-size:18px}
 .pill.lleno{background:#16203A;color:#fff;box-shadow:0 10px 30px -12px rgba(22,32,58,.6)}
+.pill.borde{background:var(--surface);color:#16203A;border:2.5px solid #16203A}
+.pill.borde b{color:#C47F00}
+.entrar-btn{background:#F4A51C!important;color:#16203A!important;border-color:#F4A51C!important;font-weight:800}
+@media(max-width:600px){.bar .lang{padding-left:10px;padding-right:10px}.entrar-btn{padding-left:14px;padding-right:14px}}
 :root[data-theme="dark"] .pill.lleno{background:#F4A51C;color:#16203A}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .pill.lleno{background:#F4A51C;color:#16203A}}
 .pill:hover{transform:translateY(-1px)}
@@ -705,6 +709,7 @@ body.vista-cliente .grupo-link{border-radius:999px}
     <div class="brand"><h1 id="shopName">Showroomcito</h1></div>
     <button class="btn ghost cuenta-btn" id="cuentaBtn" type="button" hidden><span>Mis pedidos</span></button>
     <button class="btn ghost lang" id="langBtn" type="button" hidden>English</button>
+    <button class="btn entrar-btn" id="entrarBtn" type="button" hidden data-en="Sign in">Entrar</button>
     <div class="contact" id="contact" hidden></div>
     <button class="btn ghost" id="settingsBtn" hidden>Datos de la tienda</button>
     <button class="btn ghost" id="panelBtn" hidden>Panel de dueña</button>
@@ -724,8 +729,9 @@ body.vista-cliente .grupo-link{border-radius:999px}
       <div class="l-btns">
         <a class="pill blanco" href="#comoFunciona" data-en="See how it works &lt;i aria-hidden=&quot;true&quot;&gt;↓&lt;/i&gt;">Mira cómo funciona <i aria-hidden="true">↓</i></a>
         <button class="pill lleno" type="button" id="goSignup" data-en="Create my free showroom">Crear mi showroom gratis</button>
+        <button class="pill borde" type="button" id="goLogin" data-en="I already have an account · &lt;b&gt;Sign in&lt;/b&gt;">Ya tengo cuenta · <b>Entrar</b></button>
       </div>
-      <span class="note" style="margin:0"><span data-en="Free up to 20 products ·">Gratis hasta 20 productos ·</span> <button class="linkish" type="button" id="goLogin" style="font-size:inherit" data-en="I already have an account">Ya tengo cuenta</button></span>
+      <span class="note" style="margin:0" data-en="Free up to 20 products">Gratis hasta 20 productos</span>
       <div class="l-escena" aria-hidden="true">
         <span class="l-chip c1" data-en="✨ AI groups your photos">✨ La IA ordena tus fotos</span>
         <span class="l-chip c2" data-en="💜 Yape with no fees">💜 Yape sin comisión</span>
