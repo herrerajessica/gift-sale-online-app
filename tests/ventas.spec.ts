@@ -110,3 +110,22 @@ test.describe('REQ-039 Subir productos con Excel', () => {
     await expect(revisar).toBeHidden();
   });
 });
+
+test.describe('REQ-051 Sumar a la venta lo que la clienta pidió por el chat', () => {
+  test('CP-133 Al escribir un código sin guion aparece el producto con foto y se suma con un toque @REQ-051', async ({ page }) => {
+    test.skip(!enVistaPrevia, 'Solo en la vista previa (crea un pedido de WhatsApp de prueba)');
+    await entrar(page, A.user, A.pass);
+    await page.evaluate("ST.pedidos['maria-importados'].push({id:'cp133-demo',tiendaId:'maria-importados',items:JSON.stringify([{id:'p2',nombre:'Zapatillas',q:1}]),total:0,moneda:'pen',cliente:'Prueba',nota:'',metodo:'whatsapp',estado:'por_confirmar',createdAt:new Date().toISOString()}); guardar()");
+    await page.reload();
+    await expect(page.locator('#grid .card').first()).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('tab', { name: /Pedidos/ }).click();
+    await page.getByRole('button', { name: 'Confirmar venta' }).first().click();
+    const d = page.getByRole('dialog', { name: 'Confirmar venta' });
+    await d.getByRole('searchbox').pressSequentially('rop003');
+    await expect(d.locator('.venta-sug')).toHaveCount(1);
+    await d.locator('.venta-sug').click();
+    await expect(d.locator('.venta-fila')).toHaveCount(2);
+    await d.getByRole('searchbox').pressSequentially('zzzz');
+    await expect(d.locator('.venta-sugerencias')).toContainText('No hay productos con eso');
+  });
+});

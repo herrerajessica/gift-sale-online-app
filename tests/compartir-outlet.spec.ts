@@ -99,3 +99,15 @@ test.describe('REQ-049 Volver a agregar productos de una tienda de confianza des
     await expect(dlg.locator('.rv-list input[type=checkbox]:not([disabled])')).toHaveCount(antes);
   });
 });
+
+test.describe('REQ-052 Filtros en una sola fila', () => {
+  test('CP-134 Las categorías van en una fila que se desliza y "Para:" agrupa Mujer, Hombre y Niños @REQ-052', async ({ page }) => {
+    test.skip(!enVistaPrevia, 'Solo en la vista previa');
+    await entrar(page, A.user, A.pass);
+    const chips = page.locator('#cats .chip');
+    await expect(chips.first()).toBeVisible();
+    const tops = await chips.evaluateAll((xs) => [...new Set(xs.map((x) => Math.round(x.getBoundingClientRect().top)))]);
+    expect(tops.length).toBe(1);
+    await expect(page.locator('#pubs .pubs-lbl')).toHaveText(/Para:|For:/);
+  });
+});

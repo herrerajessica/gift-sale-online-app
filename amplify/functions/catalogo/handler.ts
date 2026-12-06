@@ -3,7 +3,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { preguntarTienda } from './cliente';
 import { PLANES, planVigente } from '../shared/planes';
-import { resolverCopias } from '../shared/reventa';
+import { resolverCopias, espejo } from '../shared/reventa';
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const MAX_PRODUCTOS = 5000;
@@ -74,7 +74,7 @@ async function armarCatalogo(event: Evento): Promise<{ res: Record<string, unkno
     if (c.origenId) {
       const o = copias.get(String(c.id));
       if (!o) continue;
-      p = { ...c, stock: o.stock, fotosFull: o.fotosFull, fotosThumb: o.fotosThumb };
+      p = { ...c, ...espejo(o), stock: o.stock, fotosFull: o.fotosFull, fotosThumb: o.fotosThumb };
       esCopia.add(String(c.id));
     }
     productos.push({

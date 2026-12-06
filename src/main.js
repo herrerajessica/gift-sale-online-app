@@ -844,6 +844,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       cats.forEach(c=>box.append(el("button",{class:"chip","aria-pressed":String(S.cat===c),onclick:()=>{S.cat=S.cat===c?"":c;render();}}, catTxt(c)+" ", el("span",{class:"cn"},String(counts[c])))));
     }
     const pb=$("pubs"); pb.textContent="";
+    if(pubs.length>1) pb.append(el("span",{class:"pubs-lbl"},tx("Para:","For:")));
     if(pubs.length>1) pubs.forEach(x=>pb.append(el("button",{class:"chip sub","aria-pressed":String(S.pub===x),onclick:()=>{S.pub=S.pub===x?"":x;render();}},pubTxt(x))));
     const dl=$("catList"); dl.textContent=""; [...new Set([...CATS,...cats])].forEach(c=>dl.append(el("option",{value:c})));
     const ml=$("marcaList"); ml.textContent=""; [...new Set([...S.products.map(p=>p.marca).filter(Boolean), ...MARCAS])].sort((a,b)=>a.localeCompare(b,"es")).forEach(m=>ml.append(el("option",{value:m})));
@@ -2272,7 +2273,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     db.collection("productos").orderBy("creado","desc").onSnapshot(snap=>{
       S.products = snap.docs.map(d=>({id:d.id, ...d.data()}));
       // Si cambió cuántos productos de tiendas de confianza tiene (agregó o borró), se actualiza "Para revender".
-      { const nc = S.canEdit ? S.products.filter(esCopia).length : 0; if(S.canEdit && S.nCopias!=null && nc!==S.nCopias && S.conf) cargarConfianza(); S.nCopias = nc; }
+      { const nc = S.canEdit ? S.products.filter(esCopia).length : 0; if(S.canEdit && ((S.nCopias!=null && nc!==S.nCopias && S.conf) || (S.nCopias==null && nc>0))) cargarConfianza(); S.nCopias = nc; }
       if(!snap.metadata.fromCache){ S.loaded=true; clearTimeout(slow); }
       else if(S.products.length) S.loaded=true;
       for(const id of [...S.sel]) if(!S.products.some(p=>p.id===id)) S.sel.delete(id);
@@ -3270,7 +3271,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     // Siempre se vuelve a leer: si borró productos agregados de otra tienda, vuelven a aparecer para agregar.
     cargarConfianza();
   }
-  function cerrarConfianza(){ const ov=$("planOverlay"); ov.hidden=true; ov.textContent=""; delete ov.dataset.conf; }
+  function cerrarConfianza(){ S.rvSel = new Set(); const ov=$("planOverlay"); ov.hidden=true; ov.textContent=""; delete ov.dataset.conf; }
   function pintarConfianza(){
     const ov=$("planOverlay"), c = S.conf; ov.textContent="";
     const card = el("div",{class:"cart",role:"dialog","aria-modal":"true","aria-label":"Tiendas de confianza",style:"width:min(680px,100%)"},
@@ -3350,11 +3351,14 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     if(!c.relaciones.some(r=>r.estado==="aceptada")){ sec.append(el("p",{class:"note",style:"margin:0"},"Primero conéctate con una tienda de confianza en la pestaña Tiendas.")); return; }
     const lista = c.compartidos;
     if(!lista.length){ sec.append(el("p",{class:"note",style:"margin:0"},"Tus tiendas de confianza todavía no comparten productos. Cuando lo hagan, aparecerán aquí.")); return; }
-    const elegidos = new Set(), cajas = [];
+    // Lo marcado se recuerda aunque la lista se vuelva a pintar (por ejemplo, cuando terminan de llegar los datos).
+    const libresIds = new Set(lista.filter(x=>!x.yaAgregado).map(x=>x.id));
+    const elegidos = S.rvSel = new Set([...(S.rvSel||[])].filter(id=>libresIds.has(id))), cajas = [];
     const listEl = el("div",{class:"rv-list"});
     for(const x of lista){
       const ya = !!x.yaAgregado;
       const cb = el("input",{type:"checkbox","aria-label":"Elegir "+x.nombre, disabled: ya ? "" : false});
+      if(!ya && elegidos.has(x.id)) cb.checked = true;
       cb.onchange = ()=>{ cb.checked ? elegidos.add(x.id) : elegidos.delete(x.id); pie(); };
       if(!ya) cajas.push([x, cb]);
       const foto = x.fotosThumb && x.fotosThumb[0];
@@ -3380,7 +3384,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     add.onclick = async ()=>{
       // Los productos de tiendas de confianza no cuentan para el límite del plan: se agregan todos.
       const r = await accionConf(add,"agregar",{ ids:[...elegidos], margen: parseMargen(margen.value) ?? 0 }, r=>r && r.creados ? `${r.creados} producto(s) agregados a tu tienda` : "No se agregó ninguno: ya no están disponibles");
-      if(r) refrescarProductos();
+      if(r){ S.rvSel = new Set(); refrescarProductos(); }
     };
     sec.append(el("ol",{class:"rv-pasos"},
         el("li",null, el("b",null,"Marca"), " los productos que quieres vender."),
@@ -3623,12 +3627,27 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       }));
       // Agregar otro producto por código o nombre
       const opciones = S.products.filter(x=>!lineas.some(l=>l.id===x.id) && !agotado(x) && x.estado!=="oculto");
-      const lista = el("datalist",{id:"ventaLista"}, ...opciones.map(x=>el("option",{value:`${codigoDe(x)||""} · ${x.nombre||""}`.replace(/^ · /,"")})));
-      const buscar = el("input",{list:"ventaLista",placeholder:"Código o nombre (ej. COL-002)",disabled:ocupado||cerrada});
-      const agregar = ()=>{ const v=buscar.value.trim().toLowerCase(); if(!v) return;
-        const x = opciones.find(o=>(codigoDe(o)||"").toLowerCase()===v.split(" · ")[0] || `${codigoDe(o)||""} · ${o.nombre||""}`.toLowerCase()===v) || opciones.find(o=>(o.nombre||"").toLowerCase().includes(v) || (codigoDe(o)||"").toLowerCase().includes(v) || (o.marca||"").toLowerCase()===v);
-        if(!x){ toast("No encontré ese producto"); return; }
-        lineas.push({ id:x.id, nombre:`${codigoDe(x) ? codigoDe(x)+" · " : ""}${x.nombre||"Producto"}`, q:1, precio: x.precio!=null ? precioHoy(x) : null }); pintar(); };
+      // Mientras escribe, se muestran los productos que coinciden (con foto) y se tocan para sumarlos.
+      const sinGuion = s => String(s||"").toLowerCase().replace(/[\s-]/g,"");
+      const coinciden = v => { const q=v.trim().toLowerCase(), qs=sinGuion(v); if(!q) return [];
+        return opciones.filter(o=>sinGuion(codigoDe(o)).includes(qs) || (o.nombre||"").toLowerCase().includes(q) || (o.marca||"").toLowerCase().includes(q) || (o.tipo||"").toLowerCase().includes(q)); };
+      const sumar = x=>{ lineas.push({ id:x.id, nombre:`${codigoDe(x) ? codigoDe(x)+" · " : ""}${x.nombre||"Producto"}`, q:1, precio: x.precio!=null ? precioHoy(x) : null }); pintar(); };
+      const lista = el("div",{class:"venta-sugerencias",role:"listbox"});
+      const buscar = el("input",{type:"search",placeholder:"Escribe el código (ej. COL-002) o el nombre",autocomplete:"off","aria-label":"Buscar un producto para agregar",disabled:ocupado||cerrada});
+      const pintarLista = ()=>{ lista.textContent=""; const v=buscar.value; if(!v.trim()) return;
+        const r = coinciden(v);
+        if(!r.length){ lista.append(el("p",{class:"note",style:"margin:6px 2px"}, "No hay productos con eso. Revisa el código o escribe parte del nombre (los vendidos o agotados no salen).")); return; }
+        r.slice(0,6).forEach(x=>{ const f=x.fotos&&x.fotos[0];
+          lista.append(el("button",{class:"venta-sug",type:"button",role:"option",onclick:()=>sumar(x)},
+            f ? el("img",{src:src(f.thumb||f.full),alt:""}) : el("span",{class:"venta-sinfoto"}),
+            el("span",null, el("strong",null, codigoDe(x)||""), " ", x.nombre||"Producto", el("small",null, x.precio!=null ? money(precioHoy(x)) : "Precio a consultar")),
+            el("b",null,"+"))); });
+        if(r.length>6) lista.append(el("p",{class:"note",style:"margin:4px 2px"}, `y ${r.length-6} más: escribe un poco más`)); };
+      buscar.addEventListener("input", pintarLista);
+      const agregar = ()=>{ const r=coinciden(buscar.value); if(!buscar.value.trim()){ buscar.focus(); return; }
+        if(r.length===1) return sumar(r[0]);
+        const exacto = r.find(o=>sinGuion(codigoDe(o))===sinGuion(buscar.value)); if(exacto) return sumar(exacto);
+        pintarLista(); toast(r.length ? "Toca el producto en la lista" : "No encontré ese producto"); };
       buscar.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); agregar(); } });
       const confirmar = el("button",{class:"btn primary",type:"button",disabled:ocupado||cerrada||!lineas.some(l=>l.q>0),onclick:async()=>{
         ocupado=true; pintar();
@@ -3651,7 +3670,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
         el("p",{class:"note",style:"margin:0"}, `Pedido N.° ${String(p.id).slice(0,8).toUpperCase()}${p.cliente?" · "+p.cliente:""} · ${new Date(p.createdAt).toLocaleString("es-PE",{dateStyle:"short",timeStyle:"short"})}`, p.nota ? el("br") : null, p.nota ? "Nota: "+p.nota : null),
         cerrada ? el("p",{class:"union-aviso",style:"background:#eef6f0;color:#14532d"}, p.estado==="cancelado" ? "Este pedido ya se cerró como no vendido." : "Esta venta ya está confirmada.") : el("p",{class:"note",style:"margin:0"},"Deja lo que de verdad se vendió: baja a 0 lo que la clienta ya no quiso o súmale lo que agregó en el chat."),
         filas,
-        cerrada ? null : el("div",{class:"venta-agregar"}, buscar, lista, el("button",{class:"btn",type:"button",disabled:ocupado,onclick:agregar},"+ Agregar")),
+        cerrada ? null : el("div",{class:"venta-agregar-box"}, el("p",{class:"note",style:"margin:0 0 6px"},"¿La clienta pidió algo más por el chat? Búscalo aquí y tócalo para sumarlo:"), el("div",{class:"venta-agregar"}, buscar, el("button",{class:"btn",type:"button",disabled:ocupado,onclick:agregar},"+ Agregar")), lista),
         el("div",{class:"venta-total"}, el("span",null,"Total vendido"), el("strong",null,totalTxt())),
         cerrada ? null : confirmar, cerrada ? null : nada));
     }
