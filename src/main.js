@@ -829,6 +829,11 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     if(cod) return S.products.filter(p => normCodigo(codigoDe(p)) === cod);
     return S.products.filter(p => (!S.cat || p.categoria===S.cat) && (!S.outlet || p.outlet) && (!S.pub || p.publico===S.pub || (S.pub!=="Niños" && p.publico==="Unisex")) && (!q || ((p.codigo||"")+" "+(p.codigo||"").replace("-","")+" "+(p.tipo||"")+" "+p.nombre+" "+(p.trNombre||"")+" "+(p.trDescripcion||"")+" "+(p.marca||"")+" "+(p.talla?"talla size "+p.talla:"")+" "+(p.categoria||"")+" "+catTxt(p.categoria||"")+" "+(p.publico||"")+" "+pubTxt(p.publico||"")+" "+condTxt(p.condicion)+" "+(p.descripcion||"")).toLowerCase().includes(q)));
   }
+  const CAT_ICONO = { "Ropa":["👗","#FCE4EC"], "Zapatos":["👠","#FFF0E0"], "Carteras y bolsos":["👜","#F3E8D8"], "Accesorios":["🕶️","#E6F0FA"],
+    "Relojes y joyería":["⌚","#FFF6D6"], "Perfumes y belleza":["💄","#FDE7F0"], "Electrónica":["🎧","#E3F2F1"], "Hogar":["🛋️","#EAF4E4"],
+    "Juguetes":["🧸","#FFF1DC"], "Otros":["📦","#EEF1F6"], "Niños":["🧒","#E8F1FF"], "Bebé":["🍼","#E8F1FF"], "Deportes":["⚽","#E6F6EA"], "Mascotas":["🐶","#F7EDE2"], "Libros":["📚","#EEEAFB"] };
+  const catTile = (ico, color, nombre, n, pressed, onclick, extra="") => el("button",{class:"chip cat-tile"+extra,type:"button","aria-pressed":String(pressed),onclick, style:`--tile:${color}`},
+    el("span",{class:"cat-ico","aria-hidden":"true"}, ico), el("span",{class:"cat-nom"}, nombre), n!=null ? el("span",{class:"cn"}, " "+n) : null);
   function renderCats(){
     const counts = {}; S.products.forEach(p=>{ if(p.categoria) counts[p.categoria]=(counts[p.categoria]||0)+1; });
     const order = c => { const i=CATS.indexOf(c); return i<0 ? CATS.length-1.5 : i; };
@@ -839,9 +844,11 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const nOutlet = S.products.filter(p=>p.outlet).length;
     if(!nOutlet) S.outlet = false;
     if(cats.length || nOutlet){
-      box.append(el("button",{class:"chip","aria-pressed":String(!S.cat && !S.outlet),onclick:()=>{S.cat="";S.outlet=false;render();}},tx("Todo","All")));
-      if(nOutlet) box.append(el("button",{class:"chip outlet","aria-pressed":String(!!S.outlet),onclick:()=>{S.outlet=!S.outlet;render();}},"🏷️ Outlet ", el("span",{class:"cn"},String(nOutlet))));
-      cats.forEach(c=>box.append(el("button",{class:"chip","aria-pressed":String(S.cat===c),onclick:()=>{S.cat=S.cat===c?"":c;render();}}, catTxt(c)+" ", el("span",{class:"cn"},String(counts[c])))));
+      box.classList.add("con-iconos");
+      box.append(catTile("🛍️","#E9ECF5", tx("Todo","All"), null, !S.cat && !S.outlet, ()=>{S.cat="";S.outlet=false;render();}));
+      if(nOutlet) box.append(catTile("🏷️","#FFE9D6", "Outlet", nOutlet, !!S.outlet, ()=>{S.outlet=!S.outlet;render();}, " outlet"));
+      cats.forEach(c=>{ const [ico,col] = CAT_ICONO[c] || ["🛍️","#EEF1F6"];
+        box.append(catTile(ico, col, catTxt(c), counts[c], S.cat===c, ()=>{S.cat=S.cat===c?"":c;render();})); });
     }
     const pb=$("pubs"); pb.textContent="";
     if(pubs.length>1) pb.append(el("span",{class:"pubs-lbl"},tx("Para:","For:")));
