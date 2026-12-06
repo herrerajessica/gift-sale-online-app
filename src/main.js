@@ -3488,7 +3488,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const quienBox = el("div",{class:"comp-quien"}, ...quien.map(({r,cb})=>el("label",{class:"chk"}, cb, r.nombre || r.tienda)));
     quien.forEach(({cb})=>cb.onchange = ()=>pinta());
     // 3. Precio para revendedoras
-    const desc = el("input",{inputmode:"decimal",value:"15",style:"width:80px","aria-label":"Descuento para revendedoras en porcentaje"});
+    const desc = el("input",{inputmode:"decimal",value:"0",style:"width:80px","aria-label":"Descuento para revendedoras en porcentaje"});
     const ej = el("span",{class:"note",style:"margin:0"});
     const sinPrecioTxt = el("span",{class:"note",style:"margin:0;color:var(--hold)"});
     const ok = el("button",{class:"btn primary",type:"button"}, "Compartir");
