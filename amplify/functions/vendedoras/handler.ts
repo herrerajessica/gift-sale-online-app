@@ -10,7 +10,7 @@ import {
   AdminCreateUserCommand, AdminSetUserPasswordCommand, AdminUpdateUserAttributesCommand,
   CognitoIdentityProviderClient, ListUsersCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { PutCommand, QueryCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { ddb, TIENDA, PRODUCTO, CONFIANZA, leerTienda, subDe } from '../shared/tablas';
 import { enviarCorreo } from '../shared/correo';
 
@@ -150,7 +150,7 @@ async function listar(d: Item, q: Quien) {
   const madre = await madreAutorizada(String(d.madre || ''), q, false);
   const hijas = await hijasDe(madre.id);
   const lista = await Promise.all(hijas.map(async (h) => ({
-    id: h.id, nombre: h.nombre, usuario: esAsistida(h.email) ? String(h.email).split('@')[0] : '',
+    id: h.id, nombre: h.nombre, conectada: await conectadas(madre.id, h.id), usuario: esAsistida(h.email) ? String(h.email).split('@')[0] : '',
     whatsapp: h.whatsapp || '', estado: h.estado || 'pendiente', plan: h.plan || 'free',
     productos: await contarProductos(h.id), creada: h.createdAt || '',
     independizando: h.indepCorreo && Number(h.indepVence) > Date.now() ? h.indepCorreo : '',
@@ -215,6 +215,30 @@ async function confirmarIndependencia(d: Item, q: Quien) {
   return { ok: true, correo, slug: h.id, nombre: h.nombre };
 }
 
+const parId = (x: string, y: string) => (x < y ? `${x}|${y}` : `${y}|${x}`);
+/** Deja a madre e hija conectadas como tiendas de confianza (crea la relación o la vuelve a aceptar). */
+async function conectarPar(madre: string, hija: string) {
+  const [a, b] = madre < hija ? [madre, hija] : [hija, madre];
+  const ahora = new Date().toISOString();
+  await ddb.send(new UpdateCommand({
+    TableName: CONFIANZA(), Key: { id: `${a}|${b}` },
+    UpdateExpression: 'SET tiendaA = :a, tiendaB = :b, invita = if_not_exists(invita, :m), estado = :e, #t = :tn, createdAt = if_not_exists(createdAt, :ahora), updatedAt = :ahora',
+    ExpressionAttributeNames: { '#t': '__typename' },
+    ExpressionAttributeValues: { ':a': a, ':b': b, ':m': madre, ':e': 'aceptada', ':tn': 'Confianza', ':ahora': ahora },
+  }));
+}
+async function conectadas(madre: string, hija: string) {
+  const r = await ddb.send(new GetCommand({ TableName: CONFIANZA(), Key: { id: parId(madre, hija) } }));
+  return !!r.Item && r.Item.estado === 'aceptada';
+}
+/** La madre vuelve a conectar a su hija si la conexión se cortó. */
+async function conectar(d: Item, q: Quien) {
+  const h = await hijaAutorizada(String(d.tiendaId || ''), q);
+  if (!h.madre) fallo('Esa tienda no es hija de otra tienda');
+  await conectarPar(String(h.madre), h.id);
+  return { ok: true };
+}
+
 /** La administración une una tienda sin correo que estaba suelta a una tienda madre (y las conecta como de confianza). */
 async function adoptar(d: Item, q: Quien) {
   if (!q.superadmin) fallo('No autorizado');
@@ -253,6 +277,7 @@ export const handler = async (event: Evento) => {
       case 'independizar': return JSON.stringify(await independizar(d, q));
       case 'confirmarIndependencia': return JSON.stringify(await confirmarIndependencia(d, q));
       case 'adoptar': return JSON.stringify(await adoptar(d, q));
+      case 'conectar': return JSON.stringify(await conectar(d, q));
       default: return fallo('Acción desconocida');
     }
   } catch (e: any) {

@@ -2615,14 +2615,19 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
           catch(err){ toast("No se pudo cambiar la contraseña: "+((err&&err.message)||"")); } finally{ b.disabled=false; } }},"Nueva contraseña"));
         acts.append(el("button",{class:"btn",type:"button",onclick:()=>abrirIndependizar(h)}, h.independizando ? "Escribir código" : "Independizar"));
       }
+      // Si la conexión de confianza se cortó, se vuelve a conectar antes de compartir.
       acts.prepend(el("button",{class:"btn primary",type:"button",onclick:async e=>{ const b=e.currentTarget; b.disabled=true;
-        try{ if(!S.conf || !S.conf.relaciones.some(r=>r.tienda===h.id && r.estado==="aceptada")) await cargarConfianza(); }catch(err){}
-        finally{ b.disabled=false; } abrirCompartir(null, h.id); }},"Compartir productos"));
+        try{
+          if(!h.conectada){ await adminVendedoras("conectar",{ tiendaId:h.id }); h.conectada = true; toast(`${h.nombre} volvió a estar conectada`); }
+          if(!S.conf || !S.conf.relaciones.some(r=>r.tienda===h.id && r.estado==="aceptada")) await cargarConfianza();
+        }catch(err){ toast("No se pudo conectar: "+((err&&err.message)||"")); b.disabled=false; return; }
+        b.disabled=false; abrirCompartir(null, h.id); }},"Compartir productos"));
       acts.append(el("a",{class:"btn",href:enlaceDe(h.id),target:"_blank",rel:"noopener",style:"text-decoration:none"},"Ver tienda"));
       box.append(el("div",{class:"hija"},
         el("div",{class:"hija-top"}, el("strong",null,h.nombre||h.id), el("span",{class:"pill "+h.estado}, ESTADO_TXT[h.estado]||h.estado)),
         el("span",{class:"note",style:"margin:0"}, h.usuario ? `Usuario: ${h.usuario}` : "Entra con su propio correo", ` · ${h.productos} producto${h.productos===1?"":"s"} · Plan ${String(h.plan).charAt(0).toUpperCase()+String(h.plan).slice(1)}`),
         h.independizando ? el("span",{class:"note",style:"margin:0;color:var(--hold)"}, `Esperando el código enviado a ${h.independizando}`) : null,
+        h.conectada===false ? el("span",{class:"note",style:"margin:0;color:var(--hold)"}, "No está conectada como tienda de confianza: toca Compartir productos y se vuelve a conectar.") : null,
         acts));
     }
   }
