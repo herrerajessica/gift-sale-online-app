@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { DeleteCommand, GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { ddb, PRODUCTO, CONFIANZA, REVENTA, TIENDA, leerTienda, subDe } from '../shared/tablas';
-import { parDe, monedaDe, leerRelacion, leerProductos, originalVendible, compartidoPara, registrarReventa, espejo, CAMPOS_ESPEJO } from '../shared/reventa';
+import { parDe, monedaDe, leerRelacion, leerProductos, originalVendible, compartidoPara, registrarReventa, espejo, CAMPOS_ESPEJO, precioCopia } from '../shared/reventa';
 import { enviarCorreo } from '../shared/correo';
 
 type Identidad = { sub?: string; groups?: string[] | null } | null | undefined;
@@ -89,7 +89,8 @@ async function listar(t: Item) {
     const ok = originalVendible(c, o, activas.has(String(c.origenTienda)));
     // Si la dueña cambió categoría, "para quién", tipo, marca, talla, condición u outlet, la copia se pone al día.
     if (o && o.tiendaId === c.origenTienda) {
-      const e = espejo(o), cambios = CAMPOS_ESPEJO.filter((k) => (k === 'outlet' ? !!c[k] : (c[k] || '')) !== e[k]);
+      const e: Record<string, any> = { ...espejo(o), precio: precioCopia(c, o) };
+      const cambios = [...CAMPOS_ESPEJO, 'precio'].filter((k) => (k === 'outlet' ? !!c[k] : k === 'precio' ? (c.precio ?? null) : (c[k] || '')) !== e[k]);
       if (cambios.length) {
         await ddb.send(new UpdateCommand({
           TableName: PRODUCTO(), Key: { id: c.id },
@@ -378,7 +379,7 @@ async function agregar(t: Item, d: Item) {
       TableName: PRODUCTO(),
       Item: {
         id: randomUUID(), __typename: 'Producto', owner: t.owner, tiendaId: t.id, ...datosProducto(o),
-        precio: base == null ? null : Math.max(1, Math.ceil(base * (1 + margen / 100))),
+        precio: base == null ? null : Math.max(1, Math.ceil(base * (1 + margen / 100))), margenReventa: margen,
         estado: 'disponible', creado: Date.now() + (ids.length - i), origenId: o.id, origenTienda: o.tiendaId,
         createdAt: ahora, updatedAt: ahora,
       },

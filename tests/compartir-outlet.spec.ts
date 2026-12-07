@@ -111,3 +111,19 @@ test.describe('REQ-052 Filtros en una sola fila', () => {
     await expect(page.locator('#pubs .pubs-lbl')).toHaveText(/Para:|For:/);
   });
 });
+
+test.describe('REQ-053 Al cambiar el precio, el precio para revendedoras se mueve igual', () => {
+  test('CP-135 Si duplica el precio de un producto compartido, el precio para revendedoras también se duplica @REQ-053', async ({ page }) => {
+    test.skip(!enVistaPrevia, 'Solo en la vista previa (cambia precios)');
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await entrar(page, A.user, A.pass);
+    await expect(page.locator('#grid .card').first()).toBeVisible();
+    const id = await page.evaluate("(()=>{ const x=S.products.find(q=>!q.origenId && typeof q.precio==='number'); S.db.doc('productos/'+x.id).update({compartido:true, compartidoCon:[], precioReventa: Math.round(x.precio*0.8)}); return x.id; })()") as string;
+    await expect.poll(() => page.evaluate(`S.products.find(q=>q.id==='${id}').precioReventa || 0`)).toBeGreaterThan(0);
+    const antes = await page.evaluate(`(({precio,precioReventa})=>({precio,precioReventa}))(S.products.find(q=>q.id==='${id}'))`) as { precio: number; precioReventa: number };
+    await page.locator(`#grid .card[data-id="${id}"]`).click();
+    await page.locator('#ePrice').fill(String(antes.precio * 2));
+    await page.getByRole('button', { name: 'Guardar' }).first().click();
+    await expect.poll(() => page.evaluate(`S.products.find(q=>q.id==='${id}').precioReventa`)).toBe(antes.precioReventa * 2);
+  });
+});
