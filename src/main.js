@@ -824,10 +824,11 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       if(pa==null && pb==null) return 0; if(pa==null) return 1; if(pb==null) return -1; return sig * (pa - pb); });
   }
   function filtered(){ return ordenar(filtrar()); }
-  function filtrar(){
+  // sinCat: aplica la búsqueda y "Para", pero no la categoría ni Outlet (para contar cuántos hay en cada categoría).
+  function filtrar(sinCat){
     const q = S.q.toLowerCase(), cod = normCodigo(S.q);
     if(cod) return S.products.filter(p => normCodigo(codigoDe(p)) === cod);
-    return S.products.filter(p => (!S.cat || p.categoria===S.cat) && (!S.outlet || p.outlet) && (!S.pub || p.publico===S.pub || (S.pub!=="Niños" && p.publico==="Unisex")) && (!q || ((p.codigo||"")+" "+(p.codigo||"").replace("-","")+" "+(p.tipo||"")+" "+p.nombre+" "+(p.trNombre||"")+" "+(p.trDescripcion||"")+" "+(p.marca||"")+" "+(p.talla?"talla size "+p.talla:"")+" "+(p.categoria||"")+" "+catTxt(p.categoria||"")+" "+(p.publico||"")+" "+pubTxt(p.publico||"")+" "+condTxt(p.condicion)+" "+(p.descripcion||"")).toLowerCase().includes(q)));
+    return S.products.filter(p => (sinCat || !S.cat || p.categoria===S.cat) && (sinCat || !S.outlet || p.outlet) && (!S.pub || p.publico===S.pub || (S.pub!=="Niños" && p.publico==="Unisex")) && (!q || ((p.codigo||"")+" "+(p.codigo||"").replace("-","")+" "+(p.tipo||"")+" "+p.nombre+" "+(p.trNombre||"")+" "+(p.trDescripcion||"")+" "+(p.marca||"")+" "+(p.talla?"talla size "+p.talla:"")+" "+(p.categoria||"")+" "+catTxt(p.categoria||"")+" "+(p.publico||"")+" "+pubTxt(p.publico||"")+" "+condTxt(p.condicion)+" "+(p.descripcion||"")).toLowerCase().includes(q)));
   }
   // Si la dueña cambia el precio de un producto compartido, el precio para revendedoras se mueve en la misma proporción.
   function ajustarReventa(p, cambio){
@@ -845,6 +846,9 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     el("span",{class:"cat-ico","aria-hidden":"true"}, ico), el("span",{class:"cat-nom"}, nombre), n!=null ? el("span",{class:"cn"}, " "+n) : null);
   function renderCats(){
     const counts = {}; S.products.forEach(p=>{ if(p.categoria) counts[p.categoria]=(counts[p.categoria]||0)+1; });
+    // Con una búsqueda o "Para" activos, cada categoría muestra cuántos coinciden (las que no tienen ninguno se ven apagadas).
+    const filtrando = !!(S.q.trim() || S.pub), base = filtrando ? filtrar(true) : S.products, hay = {};
+    base.forEach(p=>{ if(p.categoria) hay[p.categoria]=(hay[p.categoria]||0)+1; });
     const order = c => { const i=CATS.indexOf(c); return i<0 ? CATS.length-1.5 : i; };
     const cats = Object.keys(counts).sort((a,b)=>order(a)-order(b) || a.localeCompare(b,"es"));
     const pubs = PUBLICOS.filter(x=>x!=="Unisex" && S.products.some(p=>p.publico===x));
@@ -855,9 +859,10 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     if(cats.length || nOutlet){
       box.classList.add("con-iconos");
       box.append(catTile("🛍️","#E9ECF5", tx("Todo","All"), null, !S.cat && !S.outlet, ()=>{S.cat="";S.outlet=false;render();}));
-      if(nOutlet) box.append(catTile("🏷️","#FFE9D6", "Outlet", nOutlet, !!S.outlet, ()=>{S.outlet=!S.outlet;render();}, " outlet"));
-      cats.forEach(c=>{ const [ico,col] = CAT_ICONO[c] || ["🛍️","#EEF1F6"];
-        box.append(catTile(ico, col, catTxt(c), counts[c], S.cat===c, ()=>{S.cat=S.cat===c?"":c;render();})); });
+      const nOutHay = filtrando ? base.filter(p=>p.outlet).length : nOutlet;
+      if(nOutlet) box.append(catTile("🏷️","#FFE9D6", "Outlet", nOutHay, !!S.outlet, ()=>{S.outlet=!S.outlet;render();}, " outlet"+(nOutHay?"":" vacia")));
+      cats.forEach(c=>{ const [ico,col] = CAT_ICONO[c] || ["🛍️","#EEF1F6"], k = hay[c]||0;
+        box.append(catTile(ico, col, catTxt(c), k, S.cat===c, ()=>{S.cat=S.cat===c?"":c;render();}, k ? "" : " vacia")); });
     }
     const pb=$("pubs"); pb.textContent="";
     if(pubs.length>1) pb.append(el("span",{class:"pubs-lbl"},tx("Para:","For:")));
@@ -935,10 +940,17 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const n = S.products.length;
     if(S.canEdit) marcarTab("productos", n, false); else pintarPortada();
     document.querySelector("main").classList.toggle("sin-productos", !!(S.canEdit && S.loaded && !n));
-    $("count").textContent = n ? (list.length===n ? tx(`${n} productos`,`${n} products`) : tx(`${list.length} de ${n} productos`,`${list.length} of ${n} products`)) : "";
+    const cnt=$("count"); cnt.textContent = n ? (list.length===n ? tx(`${n} productos`,`${n} products`) : tx(`${list.length} de ${n} productos`,`${list.length} of ${n} products`)) : "";
+    // Lo que está filtrando, a la vista y con su ✕ (la búsqueda queda arriba y se olvida al bajar).
+    const limpiarBusqueda = ()=>{ S.q=""; $("q").value=""; render(); };
+    const limpiarTodo = ()=>{ S.q=""; $("q").value=""; S.cat=""; S.pub=""; S.outlet=false; render(); };
+    if(n && S.q.trim()) cnt.append(" ", el("button",{class:"filtro-activo",type:"button",onclick:limpiarBusqueda,"aria-label":tx("Quitar la búsqueda","Clear search")}, tx(`Buscando “${S.q.trim()}”`,`Searching “${S.q.trim()}”`), el("b",{"aria-hidden":"true"}," ✕")));
+    const acts = $("emptyActs") || (()=>{ const d=el("div",{id:"emptyActs",class:"empty-acts"}); $("empty").append(d); return d; })(); acts.textContent="";
     const empty=$("empty");
     if(S.loaded && !n){ empty.hidden=false; $("emptyTitle").textContent = S.canEdit ? "Tu vitrina está vacía" : tx("Pronto habrá productos aquí","Products coming soon"); $("emptyText").textContent = S.canEdit ? "Arrastra todas tus fotos al recuadro de arriba. Cada foto se convierte en un producto listo para vender, y después le pones nombre y precio." : tx("Esta tienda todavía no ha publicado productos. Vuelve en un rato.","This store hasn't published any products yet. Check back soon."); }
-    else if(S.loaded && !list.length){ empty.hidden=false; $("emptyTitle").textContent=tx("Nada coincide con tu búsqueda","No matches"); $("emptyText").textContent=tx("Prueba con otra palabra o quita el filtro de categoría.","Try another word or clear the category filter."); }
+    else if(S.loaded && !list.length){ empty.hidden=false;
+      if(S.q.trim()) acts.append(el("button",{class:"btn primary",type:"button",onclick:limpiarBusqueda}, tx(`Quitar la búsqueda “${S.q.trim()}”`,`Clear “${S.q.trim()}”`)));
+      if(S.cat || S.pub || S.outlet) acts.append(el("button",{class:"btn",type:"button",onclick:limpiarTodo}, tx("Ver todos los productos","See all products"))); $("emptyTitle").textContent=tx("Nada coincide con tu búsqueda","No matches"); $("emptyText").textContent=tx("Prueba con otra palabra o quita el filtro de categoría.","Try another word or clear the category filter."); }
     else empty.hidden = S.loaded;
     // Cliente: si la tienda no existe o aún no abre, ese aviso manda (no "Pronto habrá productos aquí")
     if(!S.canEdit && S.loaded && !n) mensajeEstadoPublico(true);
