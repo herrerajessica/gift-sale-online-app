@@ -116,6 +116,8 @@ const schema = a.schema({
       // Con qué tiendas de confianza se comparte (ids). Vacío = con todas, también las que se conecten después.
       compartidoCon: a.string().array(),
       precioReventa: a.float(),
+      precioPropio: a.boolean(),
+      margenReventa: a.float(),
       // Oferta con fecha de fin: mientras ofertaHasta (fecha en ms) no pase, se cobra precioOferta; después, el precio normal.
       precioOferta: a.float(),
       ofertaHasta: a.float(),

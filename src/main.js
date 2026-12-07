@@ -829,6 +829,15 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     if(cod) return S.products.filter(p => normCodigo(codigoDe(p)) === cod);
     return S.products.filter(p => (!S.cat || p.categoria===S.cat) && (!S.outlet || p.outlet) && (!S.pub || p.publico===S.pub || (S.pub!=="Niños" && p.publico==="Unisex")) && (!q || ((p.codigo||"")+" "+(p.codigo||"").replace("-","")+" "+(p.tipo||"")+" "+p.nombre+" "+(p.trNombre||"")+" "+(p.trDescripcion||"")+" "+(p.marca||"")+" "+(p.talla?"talla size "+p.talla:"")+" "+(p.categoria||"")+" "+catTxt(p.categoria||"")+" "+(p.publico||"")+" "+pubTxt(p.publico||"")+" "+condTxt(p.condicion)+" "+(p.descripcion||"")).toLowerCase().includes(q)));
   }
+  // Si la dueña cambia el precio de un producto compartido, el precio para revendedoras se mueve en la misma proporción.
+  function ajustarReventa(p, cambio){
+    if(!p || esCopia(p) || !p.compartido || !("precio" in cambio) || "precioReventa" in cambio) return cambio;
+    const antes = p.precio, nuevo = cambio.precio;
+    if(typeof nuevo!=="number" || nuevo===antes) return cambio;
+    const ratio = (typeof antes==="number" && antes>0 && typeof p.precioReventa==="number") ? Math.min(1, p.precioReventa/antes) : 1;
+    cambio.precioReventa = redondeoRev(nuevo*ratio);
+    return cambio;
+  }
   const CAT_ICONO = { "Ropa":["👗","#FCE4EC"], "Zapatos":["👠","#FFF0E0"], "Carteras y bolsos":["👜","#F3E8D8"], "Accesorios":["🕶️","#E6F0FA"],
     "Relojes y joyería":["⌚","#FFF6D6"], "Perfumes y belleza":["💄","#FDE7F0"], "Electrónica":["🎧","#E3F2F1"], "Hogar":["🛋️","#EAF4E4"],
     "Juguetes":["🧸","#FFF1DC"], "Otros":["📦","#EEF1F6"], "Niños":["🧒","#E8F1FF"], "Bebé":["🍼","#E8F1FF"], "Deportes":["⚽","#E6F6EA"], "Mascotas":["🐶","#F7EDE2"], "Libros":["📚","#EEEAFB"] };
@@ -1038,6 +1047,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       if(mg!=null && !esCopia(p)){ const pm = p ? precioConMargen(p.costo, mg) : null; if(pm!=null) cambio.precio = pm; else sinCosto++; }
       if(quitarOf){ cambio.precioOferta = null; cambio.ofertaHasta = null; }
       else if(ofPct!=null){ const base = cambio.precio ?? (p && p.precio); if(base!=null){ cambio.precioOferta = precioConDescuento(base, ofPct); cambio.ofertaHasta = hastaOf; } else sinPrecio++; }
+      ajustarReventa(p, cambio);
       return Object.keys(cambio).length ? S.db.doc("productos/"+id).update(cambio) : Promise.resolve();
     });
     if(sinCosto) toast(`${sinCosto} producto(s) sin costo: el margen no se aplicó a esos`);
@@ -1526,7 +1536,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       side.append(el("div",{class:"actions"},
         el("button",{class:"btn danger",type:"button",onclick:()=>{conf.hidden=false;}},"Borrar"),
         el("div",{style:"display:flex;gap:8px"}, el("button",{class:"btn",type:"button",onclick:closeSheet},"Cerrar"),
-          el("button",{class:"btn primary",type:"button",onclick:async()=>{ const patch={ nombre:$("eName").value.trim()||"Producto nuevo", marca:$("eMarca").value.trim(), stock:parseStock($("eStock").value), costo:parsePrice($("eCosto").value), talla:$("eTalla").value.trim(), condicion:$("eCond").value, precio:parsePrice($("ePrice").value), estado:$("eStatus").value, tipo:($("eTipo").value==="__otro__" ? ($("eTipoOtro").value.trim().replace(/^./,c=>c.toUpperCase()) || "") : $("eTipo").value), categoria:$("eCat").value.trim(), publico:$("ePub").value, descripcion:$("eDesc").value.trim(), outlet:$("eOutlet").checked, compartido:$("eShare").checked, precioReventa:parsePrice($("ePrecioRev").value) }; if(patch.compartido && patch.precioReventa==null){ if(patch.precio==null){ toast("Para compartirlo, ponle un precio para revendedoras"); return; } patch.precioReventa = patch.precio; } const recienCompartido = patch.compartido && !p.compartido; try{ await S.db.doc("productos/"+p.id).update(patch); toast("Guardado"); closeSheet(); if(recienCompartido) confianza("avisar",{ n:1 }).catch(e=>console.warn("Aviso por correo", e)); }catch(e){ toast("No se pudo guardar. Revisa tu conexión e intenta de nuevo."); } }},"Guardar"))
+          el("button",{class:"btn primary",type:"button",onclick:async()=>{ const patch={ nombre:$("eName").value.trim()||"Producto nuevo", marca:$("eMarca").value.trim(), stock:parseStock($("eStock").value), costo:parsePrice($("eCosto").value), talla:$("eTalla").value.trim(), condicion:$("eCond").value, precio:parsePrice($("ePrice").value), estado:$("eStatus").value, tipo:($("eTipo").value==="__otro__" ? ($("eTipoOtro").value.trim().replace(/^./,c=>c.toUpperCase()) || "") : $("eTipo").value), categoria:$("eCat").value.trim(), publico:$("ePub").value, descripcion:$("eDesc").value.trim(), outlet:$("eOutlet").checked, compartido:$("eShare").checked, precioReventa:parsePrice($("ePrecioRev").value) }; if(patch.precioReventa===(p.precioReventa??null)){ delete patch.precioReventa; ajustarReventa(p, patch); if(!("precioReventa" in patch) && p.precioReventa!=null) patch.precioReventa = p.precioReventa; } if(patch.compartido && patch.precioReventa==null){ if(patch.precio==null){ toast("Para compartirlo, ponle un precio para revendedoras"); return; } patch.precioReventa = patch.precio; } const recienCompartido = patch.compartido && !p.compartido; try{ await S.db.doc("productos/"+p.id).update(patch); toast("Guardado"); closeSheet(); if(recienCompartido) confianza("avisar",{ n:1 }).catch(e=>console.warn("Aviso por correo", e)); }catch(e){ toast("No se pudo guardar. Revisa tu conexión e intenta de nuevo."); } }},"Guardar"))
       ), conf);
     } else {
       const st=p.estado||"disponible";
@@ -3571,7 +3581,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     side.append(el("div",{class:"actions"},
       el("button",{class:"btn danger",type:"button",onclick:()=>{conf.hidden=false;}},"Quitar de mi tienda"),
       el("div",{style:"display:flex;gap:8px"}, el("button",{class:"btn",type:"button",onclick:closeSheet},"Cerrar"),
-        el("button",{class:"btn primary",type:"button",onclick:async()=>{ const patch={ nombre:$("eName").value.trim()||"Producto", precio:parsePrice($("ePrice").value), estado:$("eStatus").value, descripcion:$("eDesc").value.trim() }; try{ await S.db.doc("productos/"+p.id).update(patch); toast("Guardado"); closeSheet(); }catch(e){ toast("No se pudo guardar. Revisa tu conexión e intenta de nuevo."); } }},"Guardar"))), conf);
+        el("button",{class:"btn primary",type:"button",onclick:async()=>{ const patch={ nombre:$("eName").value.trim()||"Producto", precio:parsePrice($("ePrice").value), estado:$("eStatus").value, descripcion:$("eDesc").value.trim() }; if(patch.precio!==(p.precio??null)) patch.precioPropio = true; try{ await S.db.doc("productos/"+p.id).update(patch); toast("Guardado"); closeSheet(); }catch(e){ toast("No se pudo guardar. Revisa tu conexión e intenta de nuevo."); } }},"Guardar"))), conf);
   }
   // Panel de la dueña de Showroomcito: todas las relaciones de confianza
   async function cargarPanelConf(){
