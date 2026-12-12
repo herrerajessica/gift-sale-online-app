@@ -1941,6 +1941,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     if(document.activeElement!==$("setDias")) $("setDias").value = S.config.diasSeparado ? String(S.config.diasSeparado) : "";
     if(document.activeElement!==$("setGrupo")) $("setGrupo").value = S.config.grupoWhatsapp || "";
     $("setChatCli").checked = S.config.chatClientes !== false;
+    $("setOcultarPrecios").checked = !!S.config.ocultarPrecios;
     if(document.activeElement!==$("setDescTienda")){ $("setDescTienda").value = S.config.descripcionTienda || ""; $("setDescCuenta").textContent = `${$("setDescTienda").value.length} / 300`; }
     if(portadaNueva===undefined) pintarPortadaConfig(S.config.portada||"");
     pintarPortada();
@@ -2078,6 +2079,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
         diasSeparado: Math.min(60, Math.max(1, parseStock($("setDias").value) || 7)),
         grupoWhatsapp: grupoValido($("setGrupo").value) || "",
         chatClientes: $("setChatCli").checked,
+        ocultarPrecios: $("setOcultarPrecios").checked,
         rubro: $("setRubro").value || "moda",
         portada: portadaNueva!==undefined ? portadaNueva : (S.config.portada||""),
         descripcionTienda: $("setDescTienda").value.trim().slice(0,300),
