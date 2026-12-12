@@ -2457,8 +2457,10 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     ["novedades","✨ Novedades","✨ *NUEVOS INGRESOS*","Pídelo escribiéndome el código 👉"],
     ["remate","⚡ Últimas unidades","⚡ *ÚLTIMAS UNIDADES*","¡Corre que se acaban! Escríbeme el código 👉"],
   ];
-  function textoGrupo(tipo, lista){
+  function textoGrupo(tipo, lista, sinPrecios){
     const t = TIPOS_GRUPO.find(x=>x[0]===tipo) || TIPOS_GRUPO[0];
+    // Para otra vendedora: sin precios ni el enlace de la tienda (ella publica las fotos con su propio precio).
+    if(sinPrecios) return `${t[2]}\n\n${lista.map(p=>`▪️ ${codigoDe(p) ? "*"+codigoDe(p)+"* " : ""}${p.nombre || "Producto"}${p.marca ? " · "+p.marca : ""}${p.talla ? " · Talla "+p.talla : ""}`).join("\n")}`;
     const lineas = lista.map(p=>{
       const of = oferta(p), cod = codigoDe(p);
       const precio = of ? `~${money(of.antes)}~ *${money(of.precio)}* (-${of.pct} %) · hasta ${fechaOferta(of.hasta)}` : p.precio!=null ? `*${money(p.precio)}*` : "Precio a consultar";
@@ -2472,13 +2474,13 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     if(!lista.length){ lista = S.products.filter(p=>oferta(p)); origen = "ofertas"; }
     lista = lista.filter(p=>p.estado!=="vendido" && p.estado!=="oculto");
     if(!lista.length){ toast("Marca productos con Editar varios, o pon productos en oferta, para armar el mensaje"); return; }
-    let tipo = origen==="ofertas" || lista.some(p=>oferta(p)) ? "ofertas" : "novedades";
+    let tipo = origen==="ofertas" || lista.some(p=>oferta(p)) ? "ofertas" : "novedades", sinPrecios = false, todasFotos = false;
     const ov=$("planOverlay"); ov.textContent=""; ov.hidden=false; delete ov.dataset.conf; delete ov.dataset.dict;
     const cerrar = ()=>{ ov.hidden=true; ov.textContent=""; };
     ov.onclick = e=>{ if(e.target===ov) cerrar(); };
     const area = el("textarea",{rows:"12",style:"width:100%;font:inherit;font-size:14px",id:"grupoTexto","aria-label":"Mensaje para el grupo"});
     const chips = el("div",{class:"cats",role:"group","aria-label":"Tipo de mensaje"});
-    const pintar = ()=>{ area.value = textoGrupo(tipo, lista); enlazar(); chips.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.tipo===tipo))); };
+    const pintar = ()=>{ area.value = textoGrupo(tipo, lista, sinPrecios); enlazar(); chips.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.tipo===tipo))); };
     TIPOS_GRUPO.forEach(([k,l])=>chips.append(el("button",{class:"chip",type:"button","data-tipo":k,onclick:()=>{ tipo=k; pintar(); }}, l)));
     const grupo = grupoValido(S.config.grupoWhatsapp);
     const copiar = el("button",{class:"btn",type:"button",onclick:async()=>{ try{ await navigator.clipboard.writeText(area.value); toast("Mensaje copiado: pégalo en tu grupo"); }catch(e){ area.select(); toast("Selecciona el texto y cópialo"); } }},"Copiar");
@@ -2490,7 +2492,9 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       conFotos.disabled = true; conFotos.textContent = "Preparando fotos…";
       try{
         const files = [];
-        for(const p of lista.slice(0,10)){ const f = p.fotos && p.fotos[0]; if(!f) continue; try{ const b = await (await fetch(src(f.full||f.thumb))).blob(); files.push(new File([b], (codigoDe(p)||p.id) + ".jpg", { type: b.type || "image/jpeg" })); }catch(e){} }
+        // Las fotos salen limpias, sin el precio encima. Hasta 30 fotos por envío (WhatsApp no acepta más de una vez).
+        const fotosDe = p => (p.fotos||[]).slice(0, todasFotos ? 10 : 1);
+        for(const p of lista){ for(const [i,f] of fotosDe(p).entries()){ if(files.length>=30) break; try{ const b = await (await fetch(src(f.full||f.thumb))).blob(); files.push(new File([b], (codigoDe(p)||p.id) + (i ? "-"+(i+1) : "") + ".jpg", { type: b.type || "image/jpeg" })); }catch(e){} } }
         if(files.length && navigator.canShare && navigator.canShare({ files })) await navigator.share({ files, text: area.value });
         else await navigator.share({ text: area.value });
       }catch(e){ if(!(e && e.name==="AbortError")) toast("Tu celular no dejó compartir las fotos; usa Enviar por WhatsApp"); }
@@ -2500,7 +2504,10 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const card = el("div",{class:"cart",role:"dialog","aria-modal":"true","aria-label":"Mensaje para tu grupo",style:"width:min(620px,100%)"},
       el("div",{class:"cart-head"}, el("h2",null,"Mensaje para tu grupo"), el("button",{class:"btn",type:"button",onclick:cerrar},"Cerrar")),
       el("p",{class:"note",style:"margin:0"}, `${lista.length} producto${lista.length===1?"":"s"} ${origen==="ofertas" ? "en oferta" : "marcado" + (lista.length===1?"":"s")}. Elige el tipo de mensaje; puedes editar el texto antes de enviarlo.`),
-      chips, area,
+      chips,
+      el("label",{class:"chk",style:"margin:0"}, el("input",{type:"checkbox",id:"grupoSinPrecios",onchange:e=>{ sinPrecios=e.target.checked; pintar(); }}), el("span",null, el("strong",null,"Para otra vendedora: sin precios"), " (no van tus precios ni el enlace de tu tienda; ella pone su precio)")),
+      el("label",{class:"chk",style:"margin:0"}, el("input",{type:"checkbox",id:"grupoTodasFotos",onchange:e=>{ todasFotos=e.target.checked; }}), el("span",null, "Mandar todas las fotos de cada producto (si no, solo la primera)")),
+      area,
       el("div",{class:"acciones",style:"display:flex;flex-wrap:wrap;gap:8px"}, compartir, conFotos, copiar,
         grupo ? el("a",{class:"btn",href:grupo,target:"_blank",rel:"noopener",style:"text-decoration:none"},"Abrir mi grupo") : null),
       el("p",{class:"note",style:"margin:0"}, grupo ? "Al tocar Enviar por WhatsApp, elige tu grupo de ventas en la lista." : "Tip: agrega el enlace de tu grupo en Datos de la tienda para que tus clientes vean el botón Únete a mi grupo."));
