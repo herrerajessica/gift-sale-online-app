@@ -283,6 +283,7 @@ function configRef() {
         ...(Number.isInteger(d.diasSeparado) ? { diasSeparado: d.diasSeparado } : {}),
         ...(typeof d.grupoWhatsapp === 'string' ? { grupoWhatsapp: d.grupoWhatsapp } : {}),
         ...(typeof d.chatClientes === 'boolean' ? { chatClientes: d.chatClientes } : {}),
+        ...(typeof d.ocultarPrecios === 'boolean' ? { ocultarPrecios: d.ocultarPrecios } : {}),
         ...(typeof d.rubro === 'string' && d.rubro ? { rubro: d.rubro } : {}),
         ...(typeof d.portada === 'string' ? { portada: d.portada } : {}),
         ...(typeof d.descripcionTienda === 'string' ? { descripcionTienda: d.descripcionTienda.slice(0, 300) } : {}),

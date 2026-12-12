@@ -68,6 +68,8 @@ async function armarCatalogo(event: Evento): Promise<{ res: Record<string, unkno
   // Productos de tiendas de confianza: fotos, cantidad y disponibilidad salen del original.
   // Si el original ya no se puede revender, no se muestra. El cliente nunca ve de qué tienda viene.
   const copias = await resolverCopias(slug, crudos);
+  // "No publicar precios": la vendedora da los precios por mensaje. No salen del servidor (ni para el asistente).
+  const sinPrecios = !!t.ocultarPrecios;
   const esCopia = new Set<string>();
   for (const c of crudos) {
     let p = c;
@@ -80,7 +82,7 @@ async function armarCatalogo(event: Evento): Promise<{ res: Record<string, unkno
     productos.push({
       id: p.id, codigo: c.codigo || '', nombre: p.nombre, trNombre: p.trNombre || '', trDescripcion: p.trDescripcion || '', marca: p.marca || '',
       // Con oferta vigente, "precio" ya es el de oferta (así el carrito, Yape y la tarjeta cobran lo mismo) y "precioAntes" el normal.
-      ...(ofertaActiva(p) ? { precio: p.precioOferta, precioAntes: p.precio, ofertaHasta: p.ofertaHasta } : { precio: p.precio ?? null }),
+      ...(sinPrecios ? { precio: null } : ofertaActiva(p) ? { precio: p.precioOferta, precioAntes: p.precio, ofertaHasta: p.ofertaHasta } : { precio: p.precio ?? null }),
       stock: typeof p.stock === 'number' ? p.stock : null, talla: p.talla || '', condicion: p.condicion || '', categoria: p.categoria || '', tipo: p.tipo || '',
       // "costo", "precioReventa" y el origen nunca se devuelven: son datos privados de las vendedoras.
       publico: p.publico || '', descripcion: p.descripcion || '', estado: p.estado || 'disponible', outlet: !!p.outlet,
@@ -103,7 +105,7 @@ async function armarCatalogo(event: Evento): Promise<{ res: Record<string, unkno
     estado,
     vistaPrevia: estado !== 'aprobada',
     tienda: { id: t.id, nombre: t.nombre, pais: t.pais === 'US' ? 'US' : 'PE', moneda: t.pais !== 'US' && t.moneda === 'PEN' ? 'PEN' : 'USD', whatsapp: t.whatsapp || '', tipoCambio: t.tipoCambio ?? null, cobrosActivos: !!t.cobrosActivos,
-      descuentoContado: typeof t.descuentoContado === 'number' ? t.descuentoContado : 0,
+      descuentoContado: typeof t.descuentoContado === 'number' ? t.descuentoContado : 0, ocultarPrecios: sinPrecios,
       yapeNumero: t.yapeNumero || '', yapeNombre: t.yapeNombre || '', yapeQr: t.yapeQr || '', plinNumero: t.plinNumero || '', zelle: t.zelle || '', zelleNombre: t.zelleNombre || '', grupoWhatsapp: t.grupoWhatsapp || '', chatClientes: t.chatClientes !== false,
       portada: t.portada || '', descripcionTienda: t.descripcionTienda || '', trDescripcionTienda: t.trDescripcionTienda || '' },
     productos: visibles,
