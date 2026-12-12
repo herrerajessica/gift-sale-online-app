@@ -824,10 +824,11 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       if(pa==null && pb==null) return 0; if(pa==null) return 1; if(pb==null) return -1; return sig * (pa - pb); });
   }
   function filtered(){ return ordenar(filtrar()); }
-  function filtrar(){
+  // sinCat: aplica la búsqueda y "Para", pero no la categoría ni Outlet (para contar cuántos hay en cada categoría).
+  function filtrar(sinCat){
     const q = S.q.toLowerCase(), cod = normCodigo(S.q);
     if(cod) return S.products.filter(p => normCodigo(codigoDe(p)) === cod);
-    return S.products.filter(p => (!S.cat || p.categoria===S.cat) && (!S.outlet || p.outlet) && (!S.pub || p.publico===S.pub || (S.pub!=="Niños" && p.publico==="Unisex")) && (!q || ((p.codigo||"")+" "+(p.codigo||"").replace("-","")+" "+(p.tipo||"")+" "+p.nombre+" "+(p.trNombre||"")+" "+(p.trDescripcion||"")+" "+(p.marca||"")+" "+(p.talla?"talla size "+p.talla:"")+" "+(p.categoria||"")+" "+catTxt(p.categoria||"")+" "+(p.publico||"")+" "+pubTxt(p.publico||"")+" "+condTxt(p.condicion)+" "+(p.descripcion||"")).toLowerCase().includes(q)));
+    return S.products.filter(p => (sinCat || !S.cat || p.categoria===S.cat) && (sinCat || !S.outlet || p.outlet) && (!S.pub || p.publico===S.pub || (S.pub!=="Niños" && p.publico==="Unisex")) && (!q || ((p.codigo||"")+" "+(p.codigo||"").replace("-","")+" "+(p.tipo||"")+" "+p.nombre+" "+(p.trNombre||"")+" "+(p.trDescripcion||"")+" "+(p.marca||"")+" "+(p.talla?"talla size "+p.talla:"")+" "+(p.categoria||"")+" "+catTxt(p.categoria||"")+" "+(p.publico||"")+" "+pubTxt(p.publico||"")+" "+condTxt(p.condicion)+" "+(p.descripcion||"")).toLowerCase().includes(q)));
   }
   // Si la dueña cambia el precio de un producto compartido, el precio para revendedoras se mueve en la misma proporción.
   function ajustarReventa(p, cambio){
@@ -845,6 +846,9 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     el("span",{class:"cat-ico","aria-hidden":"true"}, ico), el("span",{class:"cat-nom"}, nombre), n!=null ? el("span",{class:"cn"}, " "+n) : null);
   function renderCats(){
     const counts = {}; S.products.forEach(p=>{ if(p.categoria) counts[p.categoria]=(counts[p.categoria]||0)+1; });
+    // Con una búsqueda o "Para" activos, cada categoría muestra cuántos coinciden (las que no tienen ninguno se ven apagadas).
+    const filtrando = !!(S.q.trim() || S.pub), base = filtrando ? filtrar(true) : S.products, hay = {};
+    base.forEach(p=>{ if(p.categoria) hay[p.categoria]=(hay[p.categoria]||0)+1; });
     const order = c => { const i=CATS.indexOf(c); return i<0 ? CATS.length-1.5 : i; };
     const cats = Object.keys(counts).sort((a,b)=>order(a)-order(b) || a.localeCompare(b,"es"));
     const pubs = PUBLICOS.filter(x=>x!=="Unisex" && S.products.some(p=>p.publico===x));
@@ -855,9 +859,10 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     if(cats.length || nOutlet){
       box.classList.add("con-iconos");
       box.append(catTile("🛍️","#E9ECF5", tx("Todo","All"), null, !S.cat && !S.outlet, ()=>{S.cat="";S.outlet=false;render();}));
-      if(nOutlet) box.append(catTile("🏷️","#FFE9D6", "Outlet", nOutlet, !!S.outlet, ()=>{S.outlet=!S.outlet;render();}, " outlet"));
-      cats.forEach(c=>{ const [ico,col] = CAT_ICONO[c] || ["🛍️","#EEF1F6"];
-        box.append(catTile(ico, col, catTxt(c), counts[c], S.cat===c, ()=>{S.cat=S.cat===c?"":c;render();})); });
+      const nOutHay = filtrando ? base.filter(p=>p.outlet).length : nOutlet;
+      if(nOutlet) box.append(catTile("🏷️","#FFE9D6", "Outlet", nOutHay, !!S.outlet, ()=>{S.outlet=!S.outlet;render();}, " outlet"+(nOutHay?"":" vacia")));
+      cats.forEach(c=>{ const [ico,col] = CAT_ICONO[c] || ["🛍️","#EEF1F6"], k = hay[c]||0;
+        box.append(catTile(ico, col, catTxt(c), k, S.cat===c, ()=>{S.cat=S.cat===c?"":c;render();}, k ? "" : " vacia")); });
     }
     const pb=$("pubs"); pb.textContent="";
     if(pubs.length>1) pb.append(el("span",{class:"pubs-lbl"},tx("Para:","For:")));
@@ -935,10 +940,17 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const n = S.products.length;
     if(S.canEdit) marcarTab("productos", n, false); else pintarPortada();
     document.querySelector("main").classList.toggle("sin-productos", !!(S.canEdit && S.loaded && !n));
-    $("count").textContent = n ? (list.length===n ? tx(`${n} productos`,`${n} products`) : tx(`${list.length} de ${n} productos`,`${list.length} of ${n} products`)) : "";
+    const cnt=$("count"); cnt.textContent = n ? (list.length===n ? tx(`${n} productos`,`${n} products`) : tx(`${list.length} de ${n} productos`,`${list.length} of ${n} products`)) : "";
+    // Lo que está filtrando, a la vista y con su ✕ (la búsqueda queda arriba y se olvida al bajar).
+    const limpiarBusqueda = ()=>{ S.q=""; $("q").value=""; render(); };
+    const limpiarTodo = ()=>{ S.q=""; $("q").value=""; S.cat=""; S.pub=""; S.outlet=false; render(); };
+    if(n && S.q.trim()) cnt.append(" ", el("button",{class:"filtro-activo",type:"button",onclick:limpiarBusqueda,"aria-label":tx("Quitar la búsqueda","Clear search")}, tx(`Buscando “${S.q.trim()}”`,`Searching “${S.q.trim()}”`), el("b",{"aria-hidden":"true"}," ✕")));
+    const acts = $("emptyActs") || (()=>{ const d=el("div",{id:"emptyActs",class:"empty-acts"}); $("empty").append(d); return d; })(); acts.textContent="";
     const empty=$("empty");
     if(S.loaded && !n){ empty.hidden=false; $("emptyTitle").textContent = S.canEdit ? "Tu vitrina está vacía" : tx("Pronto habrá productos aquí","Products coming soon"); $("emptyText").textContent = S.canEdit ? "Arrastra todas tus fotos al recuadro de arriba. Cada foto se convierte en un producto listo para vender, y después le pones nombre y precio." : tx("Esta tienda todavía no ha publicado productos. Vuelve en un rato.","This store hasn't published any products yet. Check back soon."); }
-    else if(S.loaded && !list.length){ empty.hidden=false; $("emptyTitle").textContent=tx("Nada coincide con tu búsqueda","No matches"); $("emptyText").textContent=tx("Prueba con otra palabra o quita el filtro de categoría.","Try another word or clear the category filter."); }
+    else if(S.loaded && !list.length){ empty.hidden=false;
+      if(S.q.trim()) acts.append(el("button",{class:"btn primary",type:"button",onclick:limpiarBusqueda}, tx(`Quitar la búsqueda “${S.q.trim()}”`,`Clear “${S.q.trim()}”`)));
+      if(S.cat || S.pub || S.outlet) acts.append(el("button",{class:"btn",type:"button",onclick:limpiarTodo}, tx("Ver todos los productos","See all products"))); $("emptyTitle").textContent=tx("Nada coincide con tu búsqueda","No matches"); $("emptyText").textContent=tx("Prueba con otra palabra o quita el filtro de categoría.","Try another word or clear the category filter."); }
     else empty.hidden = S.loaded;
     // Cliente: si la tienda no existe o aún no abre, ese aviso manda (no "Pronto habrá productos aquí")
     if(!S.canEdit && S.loaded && !n) mensajeEstadoPublico(true);
@@ -2445,8 +2457,10 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     ["novedades","✨ Novedades","✨ *NUEVOS INGRESOS*","Pídelo escribiéndome el código 👉"],
     ["remate","⚡ Últimas unidades","⚡ *ÚLTIMAS UNIDADES*","¡Corre que se acaban! Escríbeme el código 👉"],
   ];
-  function textoGrupo(tipo, lista){
+  function textoGrupo(tipo, lista, sinPrecios){
     const t = TIPOS_GRUPO.find(x=>x[0]===tipo) || TIPOS_GRUPO[0];
+    // Para otra vendedora: sin precios ni el enlace de la tienda (ella publica las fotos con su propio precio).
+    if(sinPrecios) return `${t[2]}\n\n${lista.map(p=>`▪️ ${codigoDe(p) ? "*"+codigoDe(p)+"* " : ""}${p.nombre || "Producto"}${p.marca ? " · "+p.marca : ""}${p.talla ? " · Talla "+p.talla : ""}`).join("\n")}`;
     const lineas = lista.map(p=>{
       const of = oferta(p), cod = codigoDe(p);
       const precio = of ? `~${money(of.antes)}~ *${money(of.precio)}* (-${of.pct} %) · hasta ${fechaOferta(of.hasta)}` : p.precio!=null ? `*${money(p.precio)}*` : "Precio a consultar";
@@ -2460,13 +2474,13 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     if(!lista.length){ lista = S.products.filter(p=>oferta(p)); origen = "ofertas"; }
     lista = lista.filter(p=>p.estado!=="vendido" && p.estado!=="oculto");
     if(!lista.length){ toast("Marca productos con Editar varios, o pon productos en oferta, para armar el mensaje"); return; }
-    let tipo = origen==="ofertas" || lista.some(p=>oferta(p)) ? "ofertas" : "novedades";
+    let tipo = origen==="ofertas" || lista.some(p=>oferta(p)) ? "ofertas" : "novedades", sinPrecios = false, todasFotos = false;
     const ov=$("planOverlay"); ov.textContent=""; ov.hidden=false; delete ov.dataset.conf; delete ov.dataset.dict;
     const cerrar = ()=>{ ov.hidden=true; ov.textContent=""; };
     ov.onclick = e=>{ if(e.target===ov) cerrar(); };
     const area = el("textarea",{rows:"12",style:"width:100%;font:inherit;font-size:14px",id:"grupoTexto","aria-label":"Mensaje para el grupo"});
     const chips = el("div",{class:"cats",role:"group","aria-label":"Tipo de mensaje"});
-    const pintar = ()=>{ area.value = textoGrupo(tipo, lista); enlazar(); chips.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.tipo===tipo))); };
+    const pintar = ()=>{ area.value = textoGrupo(tipo, lista, sinPrecios); enlazar(); chips.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.tipo===tipo))); };
     TIPOS_GRUPO.forEach(([k,l])=>chips.append(el("button",{class:"chip",type:"button","data-tipo":k,onclick:()=>{ tipo=k; pintar(); }}, l)));
     const grupo = grupoValido(S.config.grupoWhatsapp);
     const copiar = el("button",{class:"btn",type:"button",onclick:async()=>{ try{ await navigator.clipboard.writeText(area.value); toast("Mensaje copiado: pégalo en tu grupo"); }catch(e){ area.select(); toast("Selecciona el texto y cópialo"); } }},"Copiar");
@@ -2478,7 +2492,9 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       conFotos.disabled = true; conFotos.textContent = "Preparando fotos…";
       try{
         const files = [];
-        for(const p of lista.slice(0,10)){ const f = p.fotos && p.fotos[0]; if(!f) continue; try{ const b = await (await fetch(src(f.full||f.thumb))).blob(); files.push(new File([b], (codigoDe(p)||p.id) + ".jpg", { type: b.type || "image/jpeg" })); }catch(e){} }
+        // Las fotos salen limpias, sin el precio encima. Hasta 30 fotos por envío (WhatsApp no acepta más de una vez).
+        const fotosDe = p => (p.fotos||[]).slice(0, todasFotos ? 10 : 1);
+        for(const p of lista){ for(const [i,f] of fotosDe(p).entries()){ if(files.length>=30) break; try{ const b = await (await fetch(src(f.full||f.thumb))).blob(); files.push(new File([b], (codigoDe(p)||p.id) + (i ? "-"+(i+1) : "") + ".jpg", { type: b.type || "image/jpeg" })); }catch(e){} } }
         if(files.length && navigator.canShare && navigator.canShare({ files })) await navigator.share({ files, text: area.value });
         else await navigator.share({ text: area.value });
       }catch(e){ if(!(e && e.name==="AbortError")) toast("Tu celular no dejó compartir las fotos; usa Enviar por WhatsApp"); }
@@ -2488,7 +2504,10 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const card = el("div",{class:"cart",role:"dialog","aria-modal":"true","aria-label":"Mensaje para tu grupo",style:"width:min(620px,100%)"},
       el("div",{class:"cart-head"}, el("h2",null,"Mensaje para tu grupo"), el("button",{class:"btn",type:"button",onclick:cerrar},"Cerrar")),
       el("p",{class:"note",style:"margin:0"}, `${lista.length} producto${lista.length===1?"":"s"} ${origen==="ofertas" ? "en oferta" : "marcado" + (lista.length===1?"":"s")}. Elige el tipo de mensaje; puedes editar el texto antes de enviarlo.`),
-      chips, area,
+      chips,
+      el("label",{class:"chk",style:"margin:0"}, el("input",{type:"checkbox",id:"grupoSinPrecios",onchange:e=>{ sinPrecios=e.target.checked; pintar(); }}), el("span",null, el("strong",null,"Para otra vendedora: sin precios"), " (no van tus precios ni el enlace de tu tienda; ella pone su precio)")),
+      el("label",{class:"chk",style:"margin:0"}, el("input",{type:"checkbox",id:"grupoTodasFotos",onchange:e=>{ todasFotos=e.target.checked; }}), el("span",null, "Mandar todas las fotos de cada producto (si no, solo la primera)")),
+      area,
       el("div",{class:"acciones",style:"display:flex;flex-wrap:wrap;gap:8px"}, compartir, conFotos, copiar,
         grupo ? el("a",{class:"btn",href:grupo,target:"_blank",rel:"noopener",style:"text-decoration:none"},"Abrir mi grupo") : null),
       el("p",{class:"note",style:"margin:0"}, grupo ? "Al tocar Enviar por WhatsApp, elige tu grupo de ventas en la lista." : "Tip: agrega el enlace de tu grupo en Datos de la tienda para que tus clientes vean el botón Únete a mi grupo."));

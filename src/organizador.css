@@ -276,3 +276,9 @@
 .venta-sug img,.venta-sug .venta-sinfoto{width:44px;height:44px;border-radius:8px;object-fit:cover;background:#eef1f5}
 .venta-sug small{display:block;color:var(--muted)}
 .venta-sug b{font-size:22px;color:var(--accent);padding:0 4px}
+.cat-tile.vacia{opacity:.38}
+.cat-tile.vacia[aria-pressed="true"]{opacity:1}
+.filtro-activo{display:inline-flex;align-items:center;gap:2px;margin-left:6px;border:1.5px solid #16203A;background:#16203A;color:#fff;border-radius:999px;padding:3px 10px;font:600 12.5px/1.3 inherit;font-family:inherit;cursor:pointer}
+.filtro-activo b{font-weight:800}
+.empty-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
+.empty-acts:empty{display:none}

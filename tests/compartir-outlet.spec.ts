@@ -127,3 +127,18 @@ test.describe('REQ-053 Al cambiar el precio, el precio para revendedoras se muev
     await expect.poll(() => page.evaluate(`S.products.find(q=>q.id==='${id}').precioReventa`)).toBe(antes.precioReventa * 2);
   });
 });
+
+test.describe('REQ-054 La búsqueda activa se ve y se quita con un toque', () => {
+  test('CP-136 Con una búsqueda, las categorías cuentan solo lo que coincide y "Quitar la búsqueda" la limpia @REQ-054', async ({ page }) => {
+    test.skip(!enVistaPrevia, 'Solo en la vista previa');
+    await entrar(page, A.user, A.pass);
+    await expect(page.locator('#grid .card').first()).toBeVisible();
+    await page.locator('#q').fill('jean');
+    await expect(page.locator('#count .filtro-activo')).toContainText('jean');
+    await page.locator('#cats .cat-tile', { hasText: 'Zapatos' }).click();
+    await expect(page.locator('#cats .cat-tile', { hasText: 'Zapatos' }).locator('.cn')).toHaveText(/0/);
+    await page.locator('#emptyActs').getByRole('button', { name: /Quitar la búsqueda/ }).click();
+    await expect(page.locator('#q')).toHaveValue('');
+    await expect(page.locator('#grid .card').first()).toBeVisible();
+  });
+});
