@@ -29,7 +29,7 @@ import { RUBROS, TIPOS, tiposDe, categoriaDeTipo, prefijoDeTipo, tipoDeTexto, ma
     const original = Proto.append;
     if(!original.__sinVacios){ Proto.append = function(...k){ return original.apply(this, k.filter(x=>x!=null && x!==false)); }; Proto.append.__sinVacios = true; }
   }
-  const S = { db:null, assets:null, canEdit:false, products:[], config:{}, q:"", cat:"", mode:"each", pub:"",
+  const S = { db:null, assets:null, canEdit:false, products:[], config:{}, q:"", cat:"", marca:"", mode:"each", pub:"",
               selecting:false, sel:new Set(), pending:[] };
   // Dólares siempre (el costo de la etiqueta está en USD).
   const usd = n => (typeof n === "number" && isFinite(n)) ? "$" + n.toLocaleString("en-US",{minimumFractionDigits: n%1?2:0, maximumFractionDigits:2}) : "";
@@ -825,10 +825,38 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
   }
   function filtered(){ return ordenar(filtrar()); }
   // sinCat: aplica la búsqueda y "Para", pero no la categoría ni Outlet (para contar cuántos hay en cada categoría).
+  // Logos de marcas (archivos en /marcas). Distintas formas de escribir la marca llevan al mismo logo.
+  const MARCA_LOGO = { "kate spade":"kate-spade", "tommy hilfiger":"tommy-hilfiger", "tommy":"tommy-hilfiger", "tory burch":"tory-burch", "guess":"guess",
+    "juicy couture":"juicy-couture", "juicy":"juicy-couture", "steve madden":"steve-madden", "nine west":"nine-west", "harry potter":"harry-potter",
+    "victoria's secret":"victorias-secret", "victorias secret":"victorias-secret", "victoria secret":"victorias-secret", "the ordinary":"the-ordinary", "ordinary":"the-ordinary",
+    "michael kors":"michael-kors", "mk":"michael-kors", "columbia":"columbia", "samsonite":"samsonite", "alo":"alo", "alo yoga":"alo", "coach":"coach", "marc jacobs":"marc-jacobs" };
+  const MARCA_NOMBRE = { "kate-spade":"Kate Spade", "tommy-hilfiger":"Tommy Hilfiger", "tory-burch":"Tory Burch", "guess":"Guess", "juicy-couture":"Juicy Couture", "steve-madden":"Steve Madden",
+    "nine-west":"Nine West", "harry-potter":"Harry Potter", "victorias-secret":"Victoria's Secret", "the-ordinary":"The Ordinary", "michael-kors":"Michael Kors", "columbia":"Columbia",
+    "samsonite":"Samsonite", "alo":"Alo", "coach":"Coach", "marc-jacobs":"Marc Jacobs" };
+  const normMarca = m => String(m||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[’`´]/g,"'").replace(/\s+/g," ").trim();
+  const logoClave = m => { const n = normMarca(m); return MARCA_LOGO[n] || MARCA_LOGO[n.replace(/ (new york|nyc|usa|los angeles|collection|kids)$/,"")] || ""; };
+  const marcaClave = m => logoClave(m) || normMarca(m);
+  const logoDe = m => { const k = logoClave(m); return k ? "/marcas/" + k + ".png" : ""; };
+  const marcaNombre = m => MARCA_NOMBRE[logoClave(m)] || String(m||"").trim();
+  function renderMarcas(){
+    const box = $("marcas"); if(!box) return; box.textContent = "";
+    const cuenta = new Map();
+    S.products.forEach(p=>{ const k = logoClave(p.marca); if(k) cuenta.set(k, (cuenta.get(k)||0)+1); });
+    if(S.marca && !cuenta.has(S.marca) && !S.products.some(p=>marcaClave(p.marca)===S.marca)) S.marca = "";
+    if(cuenta.size < 2){ box.hidden = true; return; }
+    box.hidden = false;
+    const fila = el("div",{class:"marcas-logos",role:"group","aria-label":tx("Marcas","Brands")});
+    [...cuenta.entries()].sort((a,b)=>b[1]-a[1]).forEach(([k,n])=>fila.append(
+      el("button",{class:"marca-logo",type:"button","aria-pressed":String(S.marca===k),"aria-label":`${MARCA_NOMBRE[k]} (${n})`,title:`${MARCA_NOMBRE[k]} · ${n}`,
+        onclick:()=>{ S.marca = S.marca===k ? "" : k; render(); }},
+        el("img",{src:"/marcas/"+k+".png",alt:"",loading:"lazy"}), el("span",{class:"marca-n"}, String(n)))));
+    box.append(el("div",{class:"marcas-cab"}, el("strong",null, tx("Marcas originales","Authentic brands")), el("span",null, tx("Toca una marca para ver sus productos","Tap a brand to see its products"))),
+      fila, el("p",{class:"marcas-nota"}, tx("Las marcas y logos pertenecen a sus dueños. Revendemos productos originales; no somos tienda oficial de las marcas.","Brands and logos belong to their owners. We resell authentic products; we are not an official brand store.")));
+  }
   function filtrar(sinCat){
     const q = S.q.toLowerCase(), cod = normCodigo(S.q);
     if(cod) return S.products.filter(p => normCodigo(codigoDe(p)) === cod);
-    return S.products.filter(p => (sinCat || !S.cat || p.categoria===S.cat) && (sinCat || !S.outlet || p.outlet) && (!S.pub || p.publico===S.pub || (S.pub!=="Niños" && p.publico==="Unisex")) && (!q || ((p.codigo||"")+" "+(p.codigo||"").replace("-","")+" "+(p.tipo||"")+" "+p.nombre+" "+(p.trNombre||"")+" "+(p.trDescripcion||"")+" "+(p.marca||"")+" "+(p.talla?"talla size "+p.talla:"")+" "+(p.categoria||"")+" "+catTxt(p.categoria||"")+" "+(p.publico||"")+" "+pubTxt(p.publico||"")+" "+condTxt(p.condicion)+" "+(p.descripcion||"")).toLowerCase().includes(q)));
+    return S.products.filter(p => (!S.marca || marcaClave(p.marca)===S.marca) && (sinCat || !S.cat || p.categoria===S.cat) && (sinCat || !S.outlet || p.outlet) && (!S.pub || p.publico===S.pub || (S.pub!=="Niños" && p.publico==="Unisex")) && (!q || ((p.codigo||"")+" "+(p.codigo||"").replace("-","")+" "+(p.tipo||"")+" "+p.nombre+" "+(p.trNombre||"")+" "+(p.trDescripcion||"")+" "+(p.marca||"")+" "+(p.talla?"talla size "+p.talla:"")+" "+(p.categoria||"")+" "+catTxt(p.categoria||"")+" "+(p.publico||"")+" "+pubTxt(p.publico||"")+" "+condTxt(p.condicion)+" "+(p.descripcion||"")).toLowerCase().includes(q)));
   }
   // Si la dueña cambia el precio de un producto compartido, el precio para revendedoras se mueve en la misma proporción.
   function ajustarReventa(p, cambio){
@@ -845,9 +873,10 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
   const catTile = (ico, color, nombre, n, pressed, onclick, extra="") => el("button",{class:"chip cat-tile"+extra,type:"button","aria-pressed":String(pressed),onclick, style:`--tile:${color}`},
     el("span",{class:"cat-ico","aria-hidden":"true"}, ico), el("span",{class:"cat-nom"}, nombre), n!=null ? el("span",{class:"cn"}, " "+n) : null);
   function renderCats(){
+    renderMarcas();
     const counts = {}; S.products.forEach(p=>{ if(p.categoria) counts[p.categoria]=(counts[p.categoria]||0)+1; });
     // Con una búsqueda o "Para" activos, cada categoría muestra cuántos coinciden (las que no tienen ninguno se ven apagadas).
-    const filtrando = !!(S.q.trim() || S.pub), base = filtrando ? filtrar(true) : S.products, hay = {};
+    const filtrando = !!(S.q.trim() || S.pub || S.marca), base = filtrando ? filtrar(true) : S.products, hay = {};
     base.forEach(p=>{ if(p.categoria) hay[p.categoria]=(hay[p.categoria]||0)+1; });
     const order = c => { const i=CATS.indexOf(c); return i<0 ? CATS.length-1.5 : i; };
     const cats = Object.keys(counts).sort((a,b)=>order(a)-order(b) || a.localeCompare(b,"es"));
@@ -943,14 +972,15 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const cnt=$("count"); cnt.textContent = n ? (list.length===n ? tx(`${n} productos`,`${n} products`) : tx(`${list.length} de ${n} productos`,`${list.length} of ${n} products`)) : "";
     // Lo que está filtrando, a la vista y con su ✕ (la búsqueda queda arriba y se olvida al bajar).
     const limpiarBusqueda = ()=>{ S.q=""; $("q").value=""; render(); };
-    const limpiarTodo = ()=>{ S.q=""; $("q").value=""; S.cat=""; S.pub=""; S.outlet=false; render(); };
+    const limpiarTodo = ()=>{ S.q=""; $("q").value=""; S.cat=""; S.pub=""; S.marca=""; S.outlet=false; render(); };
+    if(n && S.marca) cnt.append(" ", el("button",{class:"filtro-activo",type:"button",onclick:()=>{ S.marca=""; render(); },"aria-label":tx("Quitar la marca","Clear brand")}, MARCA_NOMBRE[S.marca] || S.marca, el("b",{"aria-hidden":"true"}," ✕")));
     if(n && S.q.trim()) cnt.append(" ", el("button",{class:"filtro-activo",type:"button",onclick:limpiarBusqueda,"aria-label":tx("Quitar la búsqueda","Clear search")}, tx(`Buscando “${S.q.trim()}”`,`Searching “${S.q.trim()}”`), el("b",{"aria-hidden":"true"}," ✕")));
     const acts = $("emptyActs") || (()=>{ const d=el("div",{id:"emptyActs",class:"empty-acts"}); $("empty").append(d); return d; })(); acts.textContent="";
     const empty=$("empty");
     if(S.loaded && !n){ empty.hidden=false; $("emptyTitle").textContent = S.canEdit ? "Tu vitrina está vacía" : tx("Pronto habrá productos aquí","Products coming soon"); $("emptyText").textContent = S.canEdit ? "Arrastra todas tus fotos al recuadro de arriba. Cada foto se convierte en un producto listo para vender, y después le pones nombre y precio." : tx("Esta tienda todavía no ha publicado productos. Vuelve en un rato.","This store hasn't published any products yet. Check back soon."); }
     else if(S.loaded && !list.length){ empty.hidden=false;
       if(S.q.trim()) acts.append(el("button",{class:"btn primary",type:"button",onclick:limpiarBusqueda}, tx(`Quitar la búsqueda “${S.q.trim()}”`,`Clear “${S.q.trim()}”`)));
-      if(S.cat || S.pub || S.outlet) acts.append(el("button",{class:"btn",type:"button",onclick:limpiarTodo}, tx("Ver todos los productos","See all products"))); $("emptyTitle").textContent=tx("Nada coincide con tu búsqueda","No matches"); $("emptyText").textContent=tx("Prueba con otra palabra o quita el filtro de categoría.","Try another word or clear the category filter."); }
+      if(S.cat || S.pub || S.outlet || S.marca) acts.append(el("button",{class:"btn",type:"button",onclick:limpiarTodo}, tx("Ver todos los productos","See all products"))); $("emptyTitle").textContent=tx("Nada coincide con tu búsqueda","No matches"); $("emptyText").textContent=tx("Prueba con otra palabra o quita el filtro de categoría.","Try another word or clear the category filter."); }
     else empty.hidden = S.loaded;
     // Cliente: si la tienda no existe o aún no abre, ese aviso manda (no "Pronto habrá productos aquí")
     if(!S.canEdit && S.loaded && !n) mensajeEstadoPublico(true);
@@ -2368,7 +2398,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const ov = $("overlay"); ov.textContent = ""; openId = null; cartOpen = false; cuentaOpen = true; ov.hidden = false;
     const vendibles = S.products.filter(p=>!p.unidoA && p.estado!=="oculto" && !agotado(p));
     const cats = [...new Set(vendibles.map(p=>p.categoria).filter(Boolean))].sort();
-    let que = "todos", conPrecios = !(S.config && S.config.ocultarPrecios);
+    let que = "todos", conPrecios = !(S.config && S.config.ocultarPrecios), agrupar = "marca";
     const sel = el("select",{"aria-label":"Categoría",disabled:true}, ...cats.map(c=>el("option",{value:c}, `${catTxt(c)} (${vendibles.filter(p=>p.categoria===c).length})`)));
     const radio = (name, val, checked, txt, on) => el("label",{class:"comp-op"}, el("input",{type:"radio",name,value:val,checked,onchange:on}), el("span",null, txt));
     const elegidos = ()=> que==="categoria" ? vendibles.filter(p=>p.categoria===sel.value) : vendibles;
@@ -2376,7 +2406,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const pintarBoton = ()=>{ const n=elegidos().length; boton.textContent = n ? `Descargar PDF (${n} producto${n===1?"":"s"})` : "No hay productos"; boton.disabled = !n; };
     const cerrar = ()=>{ ov.hidden = true; ov.textContent = ""; cuentaOpen = false; };
     boton.onclick = async ()=>{ boton.disabled = true; boton.textContent = "Preparando el catálogo…";
-      try{ await imprimirCatalogo(t, elegidos(), conPrecios, (k,n)=>{ boton.textContent = `Preparando fotos ${k} de ${n}…`; }); }catch(e){ toast("No se pudo preparar el catálogo"); }
+      try{ await imprimirCatalogo(t, elegidos(), conPrecios, (k,n)=>{ boton.textContent = `Preparando fotos ${k} de ${n}…`; }, agrupar); }catch(e){ toast("No se pudo preparar el catálogo"); }
       pintarBoton(); };
     sel.onchange = pintarBoton;
     ov.append(el("div",{class:"cart comp-dialogo",role:"dialog","aria-modal":"true","aria-label":"Catálogo en PDF"},
@@ -2388,6 +2418,10 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       el("strong",null,"2. ¿Con precios?"),
       radio("catPre","si",conPrecios, "Con mis precios", ()=>{ conPrecios=true; }),
       radio("catPre","no",!conPrecios, "Sin precios (dice “Precio a consultar”)", ()=>{ conPrecios=false; }),
+      el("strong",null,"3. ¿Cómo lo ordeno?"),
+      radio("catAgr","marca",true, "Por marca (una portada para cada marca)", ()=>{ agrupar="marca"; }),
+      radio("catAgr","categoria",false, "Por categoría (Juguetes, Relojes, Carteras…)", ()=>{ agrupar="categoria"; }),
+      radio("catAgr","nada",false, "Todo junto", ()=>{ agrupar="nada"; }),
       boton,
       el("p",{class:"note",style:"margin-top:8px"}, "Se abre la ventana de imprimir: elige “Guardar como PDF”. Si estás en WhatsApp o Facebook, abre showroomcito.com en Chrome o Safari.")));
     pintarBoton();
@@ -2403,8 +2437,23 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       return await new Promise(r => c.toBlob(x => r(x ? URL.createObjectURL(x) : url), "image/jpeg", 0.85));
     }catch(e){ return url; }
   }
-  async function imprimirCatalogo(t, lista, conPrecios, avance){
+  // Agrupa por marca o categoría: cada grupo tiene su hoja de portada. Las marcas se juntan sin importar mayúsculas.
+  function seccionesCatalogo(lista, agrupar){
+    if(agrupar!=="marca" && agrupar!=="categoria") return [{ titulo:"", items:lista }];
+    const grupos = new Map();
+    for(const p of lista){
+      const crudo = String((agrupar==="marca" ? p.marca : p.categoria) || "").trim();
+      const k = (agrupar==="marca" ? marcaClave(crudo) : crudo.toLowerCase().replace(/\s+/g," ")) || "~";
+      if(!grupos.has(k)) grupos.set(k, { nombres:new Map(), items:[] });
+      const g = grupos.get(k); g.items.push(p); if(crudo) g.nombres.set(crudo, (g.nombres.get(crudo)||0)+1);
+    }
+    const otros = agrupar==="marca" ? "Otras marcas" : "Otros";
+    return [...grupos.entries()].map(([k,g])=>({ titulo: k==="~" ? otros : (agrupar==="categoria" ? catTxt([...g.nombres.entries()].sort((a,b)=>b[1]-a[1])[0][0]) : marcaNombre([...g.nombres.entries()].sort((a,b)=>b[1]-a[1])[0][0])), logo: agrupar==="marca" && k!=="~" ? logoDe(k.replace(/-/g," ")) || (MARCA_NOMBRE[k] ? "/marcas/"+k+".png" : "") : "", items:g.items, sinNombre:k==="~" }))
+      .sort((a,b)=> (a.sinNombre-b.sinNombre) || (b.items.length-a.items.length) || a.titulo.localeCompare(b.titulo));
+  }
+  async function imprimirCatalogo(t, lista, conPrecios, avance, agrupar){
     document.getElementById("catPrint")?.remove();
+    const secciones = seccionesCatalogo(lista, agrupar); lista = secciones.flatMap(s=>s.items);
     const listas = new Map(); let hechas = 0; const urls = lista.map(p=>{ const f=p.fotos&&p.fotos[0]; return f ? src(f.full||f.thumb) : null; });
     const cola = urls.map((u,i)=>[u,i]).filter(x=>x[0]);
     await Promise.all(Array.from({length:4}, async ()=>{ while(cola.length){ const [u,i]=cola.shift(); listas.set(i, await fotoLista(u)); hechas++; avance && avance(hechas, urls.filter(Boolean).length); } }));
@@ -2418,17 +2467,32 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
         el("div",{class:"cp-nom"}, p.nombre||"Producto"),
         el("div",{class:"cp-det"}, [p.talla ? "Talla "+p.talla : "", condTxt(p.condicion)].filter(Boolean).join(" · ")),
         el("div",{class:"cp-pre"+(conPrecios && precioHoy(p)!=null ? "" : " consultar")}, precioTxt(p))); };
-    const paginas = []; for(let i=0;i<lista.length;i+=6) paginas.push(lista.slice(i,i+6));
+    // Hojas: portada de cada grupo (nombre grande + 3 fotos) y luego sus productos de 6 en 6.
+    const hojas = []; let base = 0;
+    for(const s of secciones){
+      if(s.titulo) hojas.push({ portada:s, fotos: s.items.map((p,j)=>listas.get(base+j)).filter(Boolean).slice(0,3) });
+      for(let i=0;i<s.items.length;i+=6) hojas.push({ seccion:s.titulo, items:s.items.slice(i,i+6), desde: base+i });
+      base += s.items.length;
+    }
+    const nPag = hojas.filter(h=>h.items).length; let nP = 0;
     const cont = el("div",{id:"catPrint"},
       el("section",{class:"cp-portada"},
         el("h1",null, t.nombre||"Mi tienda"), el("p",{class:"cp-sub"}, `Catálogo · ${fecha}`),
         el("img",{class:"cp-qr",src:qr,alt:""}),
         el("p",{class:"cp-link"}, enlaceDe(t.id)),
         S.config && S.config.whatsapp ? el("p",{class:"cp-wa"}, "Pedidos por WhatsApp: " + S.config.whatsapp) : null,
-        el("p",{class:"cp-n"}, `${lista.length} producto${lista.length===1?"":"s"}`)),
-      ...paginas.map((g,i)=>el("section",{class:"cp-pag"},
-        el("div",{class:"cp-cab"}, el("strong",null,t.nombre||""), el("span",null, `${i+1} / ${paginas.length}`)),
-        el("div",{class:"cp-grid"}, ...g.map((p,j)=>ficha(p, i*6+j))))));
+        el("p",{class:"cp-n"}, `${lista.length} producto${lista.length===1?"":"s"}`),
+        (()=>{ const ls = [...new Set(lista.map(p=>logoClave(p.marca)).filter(Boolean))]; return ls.length ? el("div",{class:"cp-logos"}, ...ls.map(k=>el("img",{src:"/marcas/"+k+".png",alt:MARCA_NOMBRE[k]}))) : null; })(),
+        el("p",{class:"cp-nota"}, "Productos originales. Las marcas y logos pertenecen a sus dueños.")),
+      ...hojas.map(h=> h.portada
+        ? el("section",{class:"cp-sep"},
+            el("p",{class:"cp-sep-tienda"}, t.nombre||""),
+            h.portada.logo ? el("img",{class:"cp-sep-logo",src:h.portada.logo,alt:h.portada.titulo}) : el("h2",null, h.portada.titulo),
+            el("p",{class:"cp-sep-n"}, `${h.portada.items.length} producto${h.portada.items.length===1?"":"s"}`),
+            el("div",{class:"cp-sep-fotos"}, ...h.fotos.map(u=>el("div",null, el("img",{src:u,alt:"",decoding:"sync",loading:"eager"})))))
+        : el("section",{class:"cp-pag"},
+            el("div",{class:"cp-cab"}, el("strong",null, [t.nombre, h.seccion].filter(Boolean).join(" · ")), el("span",null, `${++nP} / ${nPag}`)),
+            el("div",{class:"cp-grid"}, ...h.items.map((p,j)=>ficha(p, h.desde+j))))));
     document.body.append(cont);
     await Promise.all([...cont.querySelectorAll("img")].map(im => (im.decode ? im.decode() : Promise.resolve()).catch(()=>{})));
     await new Promise(r=>setTimeout(r, 400));
