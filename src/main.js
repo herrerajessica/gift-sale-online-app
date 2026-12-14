@@ -2335,6 +2335,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     probarLinkCorto(t);
     $("shareStore").onclick = ()=>compartirTienda(t);
     $("qrStore").onclick = ()=>abrirQR(t);
+    $("pdfStore").onclick = ()=>abrirCatalogoPDF(t);
     $("copyLink").onclick = async ()=>{ try{ await navigator.clipboard.writeText(enlaceDe(t.id)); toast("Enlace copiado"); }catch(e){ const r=document.createRange(); r.selectNodeContents($("bannerLink")); const sl=getSelection(); sl.removeAllRanges(); sl.addRange(r); toast("Selecciona y copia el enlace"); } };
   }
 
@@ -2361,6 +2362,65 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const corto = enlaceDe(t.id).replace(/^https?:\/\//, ""); g.fillText(corto.length > 44 ? corto.slice(0, 43) + "…" : corto, W/2, 1110);
     g.fillStyle = "#c9d1e3"; g.font = "500 30px Inter, system-ui, sans-serif"; g.fillText("Apunta la cámara de tu celular al código", W/2, 1240);
     return c;
+  }
+  // Catálogo en PDF: se arma en el mismo navegador y se guarda con "Guardar como PDF" (sin costo de servidor).
+  function abrirCatalogoPDF(t){
+    const ov = $("overlay"); ov.textContent = ""; openId = null; cartOpen = false; cuentaOpen = true; ov.hidden = false;
+    const vendibles = S.products.filter(p=>!p.unidoA && p.estado!=="oculto" && !agotado(p));
+    const cats = [...new Set(vendibles.map(p=>p.categoria).filter(Boolean))].sort();
+    let que = "todos", conPrecios = !(S.config && S.config.ocultarPrecios);
+    const sel = el("select",{"aria-label":"Categoría",disabled:true}, ...cats.map(c=>el("option",{value:c}, `${catTxt(c)} (${vendibles.filter(p=>p.categoria===c).length})`)));
+    const radio = (name, val, checked, txt, on) => el("label",{class:"comp-op"}, el("input",{type:"radio",name,value:val,checked,onchange:on}), el("span",null, txt));
+    const elegidos = ()=> que==="categoria" ? vendibles.filter(p=>p.categoria===sel.value) : vendibles;
+    const boton = el("button",{class:"btn primary",type:"button",style:"width:100%;justify-content:center"});
+    const pintarBoton = ()=>{ const n=elegidos().length; boton.textContent = n ? `Descargar PDF (${n} producto${n===1?"":"s"})` : "No hay productos"; boton.disabled = !n; };
+    const cerrar = ()=>{ ov.hidden = true; ov.textContent = ""; cuentaOpen = false; };
+    boton.onclick = async ()=>{ boton.disabled = true; boton.textContent = "Preparando el catálogo…";
+      try{ await imprimirCatalogo(t, elegidos(), conPrecios); }catch(e){ toast("No se pudo preparar el catálogo"); }
+      pintarBoton(); };
+    sel.onchange = pintarBoton;
+    ov.append(el("div",{class:"cart comp-dialogo",role:"dialog","aria-modal":"true","aria-label":"Catálogo en PDF"},
+      el("div",{class:"cart-head"}, el("h2",null,"📄 Catálogo en PDF"), el("button",{class:"btn",type:"button",onclick:cerrar},"Cerrar")),
+      el("p",{class:"note"}, "Un PDF con la portada de tu tienda y tus productos (6 por página) para mandar por WhatsApp o imprimir. Solo van los disponibles."),
+      el("strong",null,"1. ¿Qué productos?"),
+      radio("catQue","todos",true, `Todos (${vendibles.length})`, ()=>{ que="todos"; sel.disabled=true; pintarBoton(); }),
+      cats.length ? radio("catQue","categoria",false, "Una categoría", ()=>{ que="categoria"; sel.disabled=false; pintarBoton(); }) : null, cats.length ? sel : null,
+      el("strong",null,"2. ¿Con precios?"),
+      radio("catPre","si",conPrecios, "Con mis precios", ()=>{ conPrecios=true; }),
+      radio("catPre","no",!conPrecios, "Sin precios (dice “Precio a consultar”)", ()=>{ conPrecios=false; }),
+      boton,
+      el("p",{class:"note",style:"margin-top:8px"}, "Se abre la ventana de imprimir: elige “Guardar como PDF”. Si estás en WhatsApp o Facebook, abre showroomcito.com en Chrome o Safari.")));
+    pintarBoton();
+  }
+  async function imprimirCatalogo(t, lista, conPrecios){
+    document.getElementById("catPrint")?.remove();
+    const fecha = (f=>f.charAt(0).toUpperCase()+f.slice(1))(new Date().toLocaleDateString("es-PE",{month:"long",year:"numeric"}));
+    const qr = tarjetaQR(t).toDataURL("image/png");
+    const precioTxt = p => { if(!conPrecios || precioHoy(p)==null) return "Precio a consultar"; const o=oferta(p); return o ? `${money(o.precio)}  (antes ${money(o.antes)})` : money(p.precio); };
+    const ficha = p => { const f = p.fotos && p.fotos[0];
+      return el("div",{class:"cp-prod"},
+        el("div",{class:"cp-foto"}, f ? el("img",{src:src(f.full||f.thumb),alt:""}) : null),
+        el("div",{class:"cp-meta"}, [codigoDe(p), p.marca].filter(Boolean).join(" · ")),
+        el("div",{class:"cp-nom"}, p.nombre||"Producto"),
+        el("div",{class:"cp-det"}, [p.talla ? "Talla "+p.talla : "", condTxt(p.condicion)].filter(Boolean).join(" · ")),
+        el("div",{class:"cp-pre"+(conPrecios && precioHoy(p)!=null ? "" : " consultar")}, precioTxt(p))); };
+    const paginas = []; for(let i=0;i<lista.length;i+=6) paginas.push(lista.slice(i,i+6));
+    const cont = el("div",{id:"catPrint"},
+      el("section",{class:"cp-portada"},
+        el("h1",null, t.nombre||"Mi tienda"), el("p",{class:"cp-sub"}, `Catálogo · ${fecha}`),
+        el("img",{class:"cp-qr",src:qr,alt:""}),
+        el("p",{class:"cp-link"}, enlaceDe(t.id)),
+        S.config && S.config.whatsapp ? el("p",{class:"cp-wa"}, "Pedidos por WhatsApp: " + S.config.whatsapp) : null,
+        el("p",{class:"cp-n"}, `${lista.length} producto${lista.length===1?"":"s"}`)),
+      ...paginas.map((g,i)=>el("section",{class:"cp-pag"},
+        el("div",{class:"cp-cab"}, el("strong",null,t.nombre||""), el("span",null, `${i+1} / ${paginas.length}`)),
+        el("div",{class:"cp-grid"}, ...g.map(ficha)))));
+    document.body.append(cont);
+    await Promise.all([...cont.querySelectorAll("img")].map(im => im.complete ? 0 : new Promise(r=>{ im.onload = im.onerror = r; setTimeout(r, 15000); })));
+    const quitar = ()=>{ cont.remove(); window.removeEventListener("afterprint", quitar); };
+    window.addEventListener("afterprint", quitar);
+    const titulo = document.title; document.title = "Catalogo-" + (t.id||"tienda");
+    window.print(); document.title = titulo;
   }
   function abrirQR(t){
     const ov = $("overlay"); ov.textContent = ""; openId = null; cartOpen = false; cuentaOpen = true; ov.hidden = false;
