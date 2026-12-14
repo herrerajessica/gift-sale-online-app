@@ -838,20 +838,52 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
   const marcaClave = m => logoClave(m) || normMarca(m);
   const logoDe = m => { const k = logoClave(m); return k ? "/marcas/" + k + ".png" : ""; };
   const marcaNombre = m => MARCA_NOMBRE[logoClave(m)] || String(m||"").trim();
+  const cuentaMarcas = ()=>{ const c = new Map(); S.products.forEach(p=>{ const k = logoClave(p.marca); if(k) c.set(k, (c.get(k)||0)+1); }); return c; };
+  // Datos de la tienda: la vendedora marca qué marcas se ven primero.
+  function pintarSetMarcas(){
+    const box = $("setMarcas"); if(!box) return;
+    const c = cuentaMarcas(); $("setMarcasBox").hidden = c.size < 2;
+    const ya = new Set([...box.querySelectorAll("input:checked")].map(x=>x.value));
+    const guardadas = new Set((S.config && S.config.marcasDestacadas) || []);
+    if(box.dataset.cargado === "1" && box.childElementCount === c.size) return;
+    box.textContent = ""; box.dataset.cargado = "1";
+    [...c.entries()].sort((a,b)=>b[1]-a[1]).forEach(([k,n])=>box.append(el("label",{class:"set-marca"},
+      el("input",{type:"checkbox",value:k,checked: ya.size ? ya.has(k) : guardadas.has(k)}),
+      el("img",{src:"/marcas/"+k+".png",alt:MARCA_NOMBRE[k]}), el("small",null, String(n)))));
+  }
   function renderMarcas(){
     const box = $("marcas"); if(!box) return; box.textContent = "";
-    const cuenta = new Map();
-    S.products.forEach(p=>{ const k = logoClave(p.marca); if(k) cuenta.set(k, (cuenta.get(k)||0)+1); });
+    const cuenta = cuentaMarcas();
     if(S.marca && !cuenta.has(S.marca) && !S.products.some(p=>marcaClave(p.marca)===S.marca)) S.marca = "";
     if(cuenta.size < 2){ box.hidden = true; return; }
     box.hidden = false;
-    const fila = el("div",{class:"marcas-logos",role:"group","aria-label":tx("Marcas","Brands")});
-    [...cuenta.entries()].sort((a,b)=>b[1]-a[1]).forEach(([k,n])=>fila.append(
+    // Primero las destacadas por la vendedora (o las 8 con más productos); el resto con "Ver todas las marcas".
+    const orden = [...cuenta.entries()].sort((a,b)=>b[1]-a[1]);
+    const dest = ((S.config && S.config.marcasDestacadas) || []).filter(k=>cuenta.has(k));
+    const base = dest.length ? dest : orden.slice(0, 8).map(e=>e[0]);
+    if(S.marca && cuenta.has(S.marca) && !base.includes(S.marca)) base.push(S.marca);
+    const todas = !!S.marcasAbiertas, mostrar = todas ? [...new Set([...base, ...orden.map(e=>e[0])])] : base;
+    const fila = el("div",{class:"marcas-logos"+(todas?" abiertas":""),role:"group","aria-label":tx("Marcas","Brands")});
+    mostrar.map(k=>[k, cuenta.get(k)]).forEach(([k,n])=>fila.append(
       el("button",{class:"marca-logo",type:"button","aria-pressed":String(S.marca===k),"aria-label":`${MARCA_NOMBRE[k]} (${n})`,title:`${MARCA_NOMBRE[k]} · ${n}`,
         onclick:()=>{ S.marca = S.marca===k ? "" : k; render(); }},
         el("img",{src:"/marcas/"+k+".png",alt:"",loading:"lazy"}), el("span",{class:"marca-n"}, String(n)))));
-    box.append(el("div",{class:"marcas-cab"}, el("strong",null, tx("Marcas originales","Authentic brands")), el("span",null, tx("Toca una marca para ver sus productos","Tap a brand to see its products"))),
-      fila, el("p",{class:"marcas-nota"}, tx("Las marcas y logos pertenecen a sus dueños. Revendemos productos originales; no somos tienda oficial de las marcas.","Brands and logos belong to their owners. We resell authentic products; we are not an official brand store.")));
+    const resto = cuenta.size - base.length;
+    if(resto > 0 || todas) fila.append(el("button",{class:"marca-logo marca-mas",type:"button",onclick:()=>{ S.marcasAbiertas = !todas; renderMarcas(); }},
+      el("span",null, todas ? tx("Ver menos","Show less") : tx(`Ver todas las marcas`,`See all brands`)), el("small",null, todas ? "▲" : `+${resto}  ▸`)));
+    // Flechas para mover la fila (en computadora) y sombra al borde cuando hay más a la derecha.
+    const marco = el("div",{class:"marcas-marco"});
+    const flecha = (dir)=>el("button",{class:"marcas-flecha "+(dir<0?"izq":"der"),type:"button","aria-label":dir<0?tx("Anteriores","Previous"):tx("Siguientes","Next"),onclick:()=>fila.scrollBy({left:dir*fila.clientWidth*0.8,behavior:"smooth"})}, dir<0?"‹":"›");
+    const izq = flecha(-1), der = flecha(1);
+    const revisar = ()=>{ const mas = fila.scrollWidth - fila.clientWidth - fila.scrollLeft > 4, menos = fila.scrollLeft > 4;
+      der.hidden = todas || !mas; izq.hidden = todas || !menos; marco.classList.toggle("hay-mas", !todas && mas); };
+    fila.addEventListener("scroll", revisar, { passive:true }); requestAnimationFrame(revisar); setTimeout(revisar, 600);
+    marco.append(izq, fila, der);
+    const verTodas = (resto > 0 || todas) ? el("button",{class:"marcas-ver",type:"button",onclick:()=>{ S.marcasAbiertas = !todas; renderMarcas(); }},
+      todas ? tx("Ver menos ▲","Show less ▲") : tx(`Ver todas las marcas (${cuenta.size}) ▸`,`See all brands (${cuenta.size}) ▸`)) : null;
+    box.append(el("div",{class:"marcas-cab"}, el("strong",null, tx("Marcas originales","Authentic brands")), el("span",null, tx("Toca una marca para ver sus productos","Tap a brand to see its products")), verTodas),
+      marco, el("p",{class:"marcas-nota"}, tx("Las marcas y logos pertenecen a sus dueños. Revendemos productos originales; no somos tienda oficial de las marcas.","Brands and logos belong to their owners. We resell authentic products; we are not an official brand store.")));
+    if(S.canEdit) pintarSetMarcas();
   }
   function filtrar(sinCat){
     const q = S.q.toLowerCase(), cod = normCodigo(S.q);
@@ -1972,6 +2004,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     if(document.activeElement!==$("setGrupo")) $("setGrupo").value = S.config.grupoWhatsapp || "";
     $("setChatCli").checked = S.config.chatClientes !== false;
     $("setOcultarPrecios").checked = !!S.config.ocultarPrecios;
+    pintarSetMarcas();
     if(document.activeElement!==$("setDescTienda")){ $("setDescTienda").value = S.config.descripcionTienda || ""; $("setDescCuenta").textContent = `${$("setDescTienda").value.length} / 300`; }
     if(portadaNueva===undefined) pintarPortadaConfig(S.config.portada||"");
     pintarPortada();
@@ -2110,6 +2143,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
         grupoWhatsapp: grupoValido($("setGrupo").value) || "",
         chatClientes: $("setChatCli").checked,
         ocultarPrecios: $("setOcultarPrecios").checked,
+        marcasDestacadas: [...document.querySelectorAll("#setMarcas input:checked")].map(x=>x.value),
         rubro: $("setRubro").value || "moda",
         portada: portadaNueva!==undefined ? portadaNueva : (S.config.portada||""),
         descripcionTienda: $("setDescTienda").value.trim().slice(0,300),

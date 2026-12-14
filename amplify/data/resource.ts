@@ -40,6 +40,7 @@ const schema = a.schema({
       // Descuento (%) por pagar con Yape o efectivo; el precio normal es el de tarjeta
       descuentoContado: a.float(),
       ocultarPrecios: a.boolean(),
+      marcasDestacadas: a.string().array(),
       // Tiendas de confianza: cuántos días puede durar un separado de los productos de esta tienda (por defecto 7)
       diasSeparado: a.integer(),
       // Enlace del grupo de WhatsApp de ventas (https://chat.whatsapp.com/...): la tienda muestra "Únete a mi grupo"

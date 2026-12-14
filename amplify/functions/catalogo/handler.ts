@@ -105,7 +105,7 @@ async function armarCatalogo(event: Evento): Promise<{ res: Record<string, unkno
     estado,
     vistaPrevia: estado !== 'aprobada',
     tienda: { id: t.id, nombre: t.nombre, pais: t.pais === 'US' ? 'US' : 'PE', moneda: t.pais !== 'US' && t.moneda === 'PEN' ? 'PEN' : 'USD', whatsapp: t.whatsapp || '', tipoCambio: t.tipoCambio ?? null, cobrosActivos: !!t.cobrosActivos,
-      descuentoContado: typeof t.descuentoContado === 'number' ? t.descuentoContado : 0, ocultarPrecios: sinPrecios,
+      descuentoContado: typeof t.descuentoContado === 'number' ? t.descuentoContado : 0, ocultarPrecios: sinPrecios, marcasDestacadas: Array.isArray(t.marcasDestacadas) ? t.marcasDestacadas.filter(Boolean).slice(0, 30) : [],
       yapeNumero: t.yapeNumero || '', yapeNombre: t.yapeNombre || '', yapeQr: t.yapeQr || '', plinNumero: t.plinNumero || '', zelle: t.zelle || '', zelleNombre: t.zelleNombre || '', grupoWhatsapp: t.grupoWhatsapp || '', chatClientes: t.chatClientes !== false,
       portada: t.portada || '', descripcionTienda: t.descripcionTienda || '', trDescripcionTienda: t.trDescripcionTienda || '' },
     productos: visibles,
