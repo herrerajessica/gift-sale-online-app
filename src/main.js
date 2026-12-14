@@ -2376,7 +2376,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const pintarBoton = ()=>{ const n=elegidos().length; boton.textContent = n ? `Descargar PDF (${n} producto${n===1?"":"s"})` : "No hay productos"; boton.disabled = !n; };
     const cerrar = ()=>{ ov.hidden = true; ov.textContent = ""; cuentaOpen = false; };
     boton.onclick = async ()=>{ boton.disabled = true; boton.textContent = "Preparando el catálogo…";
-      try{ await imprimirCatalogo(t, elegidos(), conPrecios); }catch(e){ toast("No se pudo preparar el catálogo"); }
+      try{ await imprimirCatalogo(t, elegidos(), conPrecios, (k,n)=>{ boton.textContent = `Preparando fotos ${k} de ${n}…`; }); }catch(e){ toast("No se pudo preparar el catálogo"); }
       pintarBoton(); };
     sel.onchange = pintarBoton;
     ov.append(el("div",{class:"cart comp-dialogo",role:"dialog","aria-modal":"true","aria-label":"Catálogo en PDF"},
@@ -2392,14 +2392,28 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       el("p",{class:"note",style:"margin-top:8px"}, "Se abre la ventana de imprimir: elige “Guardar como PDF”. Si estás en WhatsApp o Facebook, abre showroomcito.com en Chrome o Safari.")));
     pintarBoton();
   }
-  async function imprimirCatalogo(t, lista, conPrecios){
+  // Baja cada foto, la achica (máx. 700 px) y la deja lista antes de imprimir: así ninguna sale gris o vacía.
+  async function fotoLista(url){
+    try{
+      const b = await (await fetch(url)).blob();
+      const bmp = await createImageBitmap(b);
+      const k = Math.min(1, 700 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas"); c.width = Math.round(bmp.width*k); c.height = Math.round(bmp.height*k);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close();
+      return await new Promise(r => c.toBlob(x => r(x ? URL.createObjectURL(x) : url), "image/jpeg", 0.85));
+    }catch(e){ return url; }
+  }
+  async function imprimirCatalogo(t, lista, conPrecios, avance){
     document.getElementById("catPrint")?.remove();
+    const listas = new Map(); let hechas = 0; const urls = lista.map(p=>{ const f=p.fotos&&p.fotos[0]; return f ? src(f.full||f.thumb) : null; });
+    const cola = urls.map((u,i)=>[u,i]).filter(x=>x[0]);
+    await Promise.all(Array.from({length:4}, async ()=>{ while(cola.length){ const [u,i]=cola.shift(); listas.set(i, await fotoLista(u)); hechas++; avance && avance(hechas, urls.filter(Boolean).length); } }));
     const fecha = (f=>f.charAt(0).toUpperCase()+f.slice(1))(new Date().toLocaleDateString("es-PE",{month:"long",year:"numeric"}));
     const qr = tarjetaQR(t).toDataURL("image/png");
     const precioTxt = p => { if(!conPrecios || precioHoy(p)==null) return "Precio a consultar"; const o=oferta(p); return o ? `${money(o.precio)}  (antes ${money(o.antes)})` : money(p.precio); };
-    const ficha = p => { const f = p.fotos && p.fotos[0];
+    const ficha = (p, i) => { const u = listas.get(i);
       return el("div",{class:"cp-prod"},
-        el("div",{class:"cp-foto"}, f ? el("img",{src:src(f.full||f.thumb),alt:""}) : null),
+        el("div",{class:"cp-foto"}, u ? el("img",{src:u,alt:"",decoding:"sync",loading:"eager"}) : null),
         el("div",{class:"cp-meta"}, [codigoDe(p), p.marca].filter(Boolean).join(" · ")),
         el("div",{class:"cp-nom"}, p.nombre||"Producto"),
         el("div",{class:"cp-det"}, [p.talla ? "Talla "+p.talla : "", condTxt(p.condicion)].filter(Boolean).join(" · ")),
@@ -2414,10 +2428,11 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
         el("p",{class:"cp-n"}, `${lista.length} producto${lista.length===1?"":"s"}`)),
       ...paginas.map((g,i)=>el("section",{class:"cp-pag"},
         el("div",{class:"cp-cab"}, el("strong",null,t.nombre||""), el("span",null, `${i+1} / ${paginas.length}`)),
-        el("div",{class:"cp-grid"}, ...g.map(ficha)))));
+        el("div",{class:"cp-grid"}, ...g.map((p,j)=>ficha(p, i*6+j))))));
     document.body.append(cont);
-    await Promise.all([...cont.querySelectorAll("img")].map(im => im.complete ? 0 : new Promise(r=>{ im.onload = im.onerror = r; setTimeout(r, 15000); })));
-    const quitar = ()=>{ cont.remove(); window.removeEventListener("afterprint", quitar); };
+    await Promise.all([...cont.querySelectorAll("img")].map(im => (im.decode ? im.decode() : Promise.resolve()).catch(()=>{})));
+    await new Promise(r=>setTimeout(r, 400));
+    const quitar = ()=>{ cont.remove(); listas.forEach(u=>{ if(String(u).startsWith("blob:")) URL.revokeObjectURL(u); }); window.removeEventListener("afterprint", quitar); };
     window.addEventListener("afterprint", quitar);
     const titulo = document.title; document.title = "Catalogo-" + (t.id||"tienda");
     window.print(); document.title = titulo;
