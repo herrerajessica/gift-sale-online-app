@@ -2367,6 +2367,14 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const slow = setTimeout(()=>{ if(!S.loaded){ $("emptyTitle").textContent="La vitrina tarda en responder"; $("emptyText").textContent="Revisa tu conexión. Los productos aparecerán en cuanto se conecte."; } },10000);
     db.collection("productos").orderBy("creado","desc").onSnapshot(snap=>{
       S.products = snap.docs.map(d=>({id:d.id, ...d.data()}));
+      // Productos sin categoría: se deduce del tipo o del nombre ("Sandalias…" → Zapatos) para que salgan al filtrar.
+      // En el panel de la dueña además se guarda, una vez, en sus propios productos.
+      const arreglar = [];
+      for(const p of S.products){ if(p.categoria) continue;
+        const c = categoriaDeTipo(p.tipo) || categoriaDeTipo(tipoDeTexto(p.nombre||"", rubroActual()));
+        if(c){ p.categoria = c; if(S.canEdit && !esCopia(p) && !S.catArregladas?.has(p.id)) arreglar.push([p.id, c]); } }
+      if(arreglar.length){ S.catArregladas = S.catArregladas || new Set(); arreglar.forEach(([id])=>S.catArregladas.add(id));
+        Promise.all(arreglar.map(([id,c])=>S.db.doc("productos/"+id).update({ categoria:c }).catch(()=>{}))); }
       // Si cambió cuántos productos de tiendas de confianza tiene (agregó o borró), se actualiza "Para revender".
       { const nc = S.canEdit ? S.products.filter(esCopia).length : 0; if(S.canEdit && ((S.nCopias!=null && nc!==S.nCopias && S.conf) || (S.nCopias==null && nc>0))) cargarConfianza(); S.nCopias = nc; }
       if(!snap.metadata.fromCache){ S.loaded=true; clearTimeout(slow); }
