@@ -2368,7 +2368,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const ov = $("overlay"); ov.textContent = ""; openId = null; cartOpen = false; cuentaOpen = true; ov.hidden = false;
     const vendibles = S.products.filter(p=>!p.unidoA && p.estado!=="oculto" && !agotado(p));
     const cats = [...new Set(vendibles.map(p=>p.categoria).filter(Boolean))].sort();
-    let que = "todos", conPrecios = !(S.config && S.config.ocultarPrecios);
+    let que = "todos", conPrecios = !(S.config && S.config.ocultarPrecios), agrupar = "marca";
     const sel = el("select",{"aria-label":"Categoría",disabled:true}, ...cats.map(c=>el("option",{value:c}, `${catTxt(c)} (${vendibles.filter(p=>p.categoria===c).length})`)));
     const radio = (name, val, checked, txt, on) => el("label",{class:"comp-op"}, el("input",{type:"radio",name,value:val,checked,onchange:on}), el("span",null, txt));
     const elegidos = ()=> que==="categoria" ? vendibles.filter(p=>p.categoria===sel.value) : vendibles;
@@ -2376,7 +2376,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const pintarBoton = ()=>{ const n=elegidos().length; boton.textContent = n ? `Descargar PDF (${n} producto${n===1?"":"s"})` : "No hay productos"; boton.disabled = !n; };
     const cerrar = ()=>{ ov.hidden = true; ov.textContent = ""; cuentaOpen = false; };
     boton.onclick = async ()=>{ boton.disabled = true; boton.textContent = "Preparando el catálogo…";
-      try{ await imprimirCatalogo(t, elegidos(), conPrecios, (k,n)=>{ boton.textContent = `Preparando fotos ${k} de ${n}…`; }); }catch(e){ toast("No se pudo preparar el catálogo"); }
+      try{ await imprimirCatalogo(t, elegidos(), conPrecios, (k,n)=>{ boton.textContent = `Preparando fotos ${k} de ${n}…`; }, agrupar); }catch(e){ toast("No se pudo preparar el catálogo"); }
       pintarBoton(); };
     sel.onchange = pintarBoton;
     ov.append(el("div",{class:"cart comp-dialogo",role:"dialog","aria-modal":"true","aria-label":"Catálogo en PDF"},
@@ -2388,6 +2388,10 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       el("strong",null,"2. ¿Con precios?"),
       radio("catPre","si",conPrecios, "Con mis precios", ()=>{ conPrecios=true; }),
       radio("catPre","no",!conPrecios, "Sin precios (dice “Precio a consultar”)", ()=>{ conPrecios=false; }),
+      el("strong",null,"3. ¿Cómo lo ordeno?"),
+      radio("catAgr","marca",true, "Por marca (una portada para cada marca)", ()=>{ agrupar="marca"; }),
+      radio("catAgr","categoria",false, "Por categoría (Juguetes, Relojes, Carteras…)", ()=>{ agrupar="categoria"; }),
+      radio("catAgr","nada",false, "Todo junto", ()=>{ agrupar="nada"; }),
       boton,
       el("p",{class:"note",style:"margin-top:8px"}, "Se abre la ventana de imprimir: elige “Guardar como PDF”. Si estás en WhatsApp o Facebook, abre showroomcito.com en Chrome o Safari.")));
     pintarBoton();
@@ -2403,8 +2407,23 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       return await new Promise(r => c.toBlob(x => r(x ? URL.createObjectURL(x) : url), "image/jpeg", 0.85));
     }catch(e){ return url; }
   }
-  async function imprimirCatalogo(t, lista, conPrecios, avance){
+  // Agrupa por marca o categoría: cada grupo tiene su hoja de portada. Las marcas se juntan sin importar mayúsculas.
+  function seccionesCatalogo(lista, agrupar){
+    if(agrupar!=="marca" && agrupar!=="categoria") return [{ titulo:"", items:lista }];
+    const grupos = new Map();
+    for(const p of lista){
+      const crudo = String((agrupar==="marca" ? p.marca : p.categoria) || "").trim();
+      const k = crudo.toLowerCase().replace(/\s+/g," ") || "~";
+      if(!grupos.has(k)) grupos.set(k, { nombres:new Map(), items:[] });
+      const g = grupos.get(k); g.items.push(p); if(crudo) g.nombres.set(crudo, (g.nombres.get(crudo)||0)+1);
+    }
+    const otros = agrupar==="marca" ? "Otras marcas" : "Otros";
+    return [...grupos.entries()].map(([k,g])=>({ titulo: k==="~" ? otros : (agrupar==="categoria" ? catTxt([...g.nombres.entries()].sort((a,b)=>b[1]-a[1])[0][0]) : [...g.nombres.entries()].sort((a,b)=>b[1]-a[1])[0][0]), items:g.items, sinNombre:k==="~" }))
+      .sort((a,b)=> (a.sinNombre-b.sinNombre) || (b.items.length-a.items.length) || a.titulo.localeCompare(b.titulo));
+  }
+  async function imprimirCatalogo(t, lista, conPrecios, avance, agrupar){
     document.getElementById("catPrint")?.remove();
+    const secciones = seccionesCatalogo(lista, agrupar); lista = secciones.flatMap(s=>s.items);
     const listas = new Map(); let hechas = 0; const urls = lista.map(p=>{ const f=p.fotos&&p.fotos[0]; return f ? src(f.full||f.thumb) : null; });
     const cola = urls.map((u,i)=>[u,i]).filter(x=>x[0]);
     await Promise.all(Array.from({length:4}, async ()=>{ while(cola.length){ const [u,i]=cola.shift(); listas.set(i, await fotoLista(u)); hechas++; avance && avance(hechas, urls.filter(Boolean).length); } }));
@@ -2418,7 +2437,14 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
         el("div",{class:"cp-nom"}, p.nombre||"Producto"),
         el("div",{class:"cp-det"}, [p.talla ? "Talla "+p.talla : "", condTxt(p.condicion)].filter(Boolean).join(" · ")),
         el("div",{class:"cp-pre"+(conPrecios && precioHoy(p)!=null ? "" : " consultar")}, precioTxt(p))); };
-    const paginas = []; for(let i=0;i<lista.length;i+=6) paginas.push(lista.slice(i,i+6));
+    // Hojas: portada de cada grupo (nombre grande + 3 fotos) y luego sus productos de 6 en 6.
+    const hojas = []; let base = 0;
+    for(const s of secciones){
+      if(s.titulo) hojas.push({ portada:s, fotos: s.items.map((p,j)=>listas.get(base+j)).filter(Boolean).slice(0,3) });
+      for(let i=0;i<s.items.length;i+=6) hojas.push({ seccion:s.titulo, items:s.items.slice(i,i+6), desde: base+i });
+      base += s.items.length;
+    }
+    const nPag = hojas.filter(h=>h.items).length; let nP = 0;
     const cont = el("div",{id:"catPrint"},
       el("section",{class:"cp-portada"},
         el("h1",null, t.nombre||"Mi tienda"), el("p",{class:"cp-sub"}, `Catálogo · ${fecha}`),
@@ -2426,9 +2452,15 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
         el("p",{class:"cp-link"}, enlaceDe(t.id)),
         S.config && S.config.whatsapp ? el("p",{class:"cp-wa"}, "Pedidos por WhatsApp: " + S.config.whatsapp) : null,
         el("p",{class:"cp-n"}, `${lista.length} producto${lista.length===1?"":"s"}`)),
-      ...paginas.map((g,i)=>el("section",{class:"cp-pag"},
-        el("div",{class:"cp-cab"}, el("strong",null,t.nombre||""), el("span",null, `${i+1} / ${paginas.length}`)),
-        el("div",{class:"cp-grid"}, ...g.map((p,j)=>ficha(p, i*6+j))))));
+      ...hojas.map(h=> h.portada
+        ? el("section",{class:"cp-sep"},
+            el("p",{class:"cp-sep-tienda"}, t.nombre||""),
+            el("h2",null, h.portada.titulo),
+            el("p",{class:"cp-sep-n"}, `${h.portada.items.length} producto${h.portada.items.length===1?"":"s"}`),
+            el("div",{class:"cp-sep-fotos"}, ...h.fotos.map(u=>el("div",null, el("img",{src:u,alt:"",decoding:"sync",loading:"eager"})))))
+        : el("section",{class:"cp-pag"},
+            el("div",{class:"cp-cab"}, el("strong",null, [t.nombre, h.seccion].filter(Boolean).join(" · ")), el("span",null, `${++nP} / ${nPag}`)),
+            el("div",{class:"cp-grid"}, ...h.items.map((p,j)=>ficha(p, h.desde+j))))));
     document.body.append(cont);
     await Promise.all([...cont.querySelectorAll("img")].map(im => (im.decode ? im.decode() : Promise.resolve()).catch(()=>{})));
     await new Promise(r=>setTimeout(r, 400));

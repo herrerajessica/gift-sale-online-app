@@ -307,3 +307,13 @@
   .cp-pre{font-size:12pt;font-weight:800;margin-top:1.5mm}
   .cp-pre.consultar{font-size:10pt;color:#C47F00}
 }
+@media print{
+  .cp-sep{text-align:center;padding-top:58mm}
+  .cp-sep-tienda{font-size:11pt;letter-spacing:.3em;text-transform:uppercase;color:#5a627a;margin:0 0 8mm}
+  .cp-sep h2{font-size:50pt;line-height:1.05;margin:0 auto 6mm;max-width:170mm;letter-spacing:.02em}
+  .cp-sep h2::after{content:"";display:block;width:30mm;height:1.6mm;background:#F4A51C;margin:7mm auto 0;border-radius:1mm}
+  .cp-sep-n{font-size:13pt;color:#C47F00;margin:0 0 14mm}
+  .cp-sep-fotos{display:flex;justify-content:center;gap:5mm}
+  .cp-sep-fotos div{width:54mm;height:68mm;border-radius:4mm;overflow:hidden;background:#f6f7fa;display:flex;align-items:center;justify-content:center}
+  .cp-sep-fotos img{width:100%;height:100%;object-fit:cover}
+}
