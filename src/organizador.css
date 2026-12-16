@@ -353,3 +353,11 @@
 @media(max-width:600px){.marcas-flecha{width:34px;height:34px;font-size:22px;line-height:32px}}
 .marcas-ver{margin-left:auto;border:0;background:none;color:var(--accent,#1f4fd1);font:inherit;font-weight:700;font-size:14px;cursor:pointer;padding:4px 0}
 @media(max-width:600px){.marcas-cab > span{display:none}}
+/* Botón Compartir en la foto del producto */
+.gal{position:relative}
+.compartir-caja{position:absolute;top:22px;right:22px;z-index:3}
+.btn-compartir{width:46px;height:46px;border-radius:50%;border:0;background:#fff;color:#16203A;display:grid;place-items:center;box-shadow:0 4px 14px -4px rgba(22,32,58,.45);cursor:pointer}
+.btn-compartir svg{width:22px;height:22px}
+.btn-compartir:hover{transform:scale(1.05)}
+.menu-compartir{position:absolute;top:54px;right:0;display:grid;gap:6px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 12px 30px -12px rgba(22,32,58,.5);min-width:170px}
+.menu-compartir .btn{justify-content:flex-start;text-decoration:none}
