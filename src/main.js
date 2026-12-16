@@ -1500,6 +1500,34 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       abrirLote([p.id, ...nuevos], "subida");
     }catch(e){ toast("No se pudo separar: "+errText(e)+(nuevos.length?` (${nuevos.length} ya se crearon)`:"")); b.disabled=false; b.textContent="✂️ Separar fotos en productos"; }
   }
+  // Compartir un producto (como el botón "Share" de Amazon): enlace que abre la tienda directo en ese producto.
+  function enlaceProducto(p){
+    const base = enlaceDe(S.config.id || slugPublico || "");
+    return base + (base.includes("?") ? "&" : "?") + "p=" + encodeURIComponent(codigoDe(p) || p.id);
+  }
+  async function compartirProducto(p, ancla){
+    const url = enlaceProducto(p), pr = precioHoy(p);
+    const texto = [nom(p), p.marca, pr!=null ? money(pr) : tx("Precio a consultar","Price on request")].filter(Boolean).join(" · ");
+    if(navigator.share){
+      try{
+        const f = p.fotos && p.fotos[0];
+        if(f && navigator.canShare){
+          const b = await (await fetch(src(f.full||f.thumb))).blob();
+          const archivo = new File([b], (codigoDe(p)||"producto") + ".jpg", { type: b.type || "image/jpeg" });
+          if(navigator.canShare({ files:[archivo] })){ await navigator.share({ files:[archivo], title:nom(p), text: texto + "\n" + url }); return; }
+        }
+        await navigator.share({ title:nom(p), text:texto, url }); return;
+      }catch(e){ if(e && e.name==="AbortError") return; }
+    }
+    // Computadora: menú con WhatsApp y Copiar enlace.
+    document.getElementById("menuCompartir")?.remove();
+    const cerrarMenu = ()=>m.remove();
+    const m = el("div",{id:"menuCompartir",class:"menu-compartir",role:"menu"},
+      el("a",{class:"btn",role:"menuitem",href:"https://wa.me/?text="+encodeURIComponent(texto+"\n"+url),target:"_blank",rel:"noopener",onclick:cerrarMenu}, "WhatsApp"),
+      el("button",{class:"btn",type:"button",role:"menuitem",onclick:async ()=>{ try{ await navigator.clipboard.writeText(url); toast(tx("Enlace copiado","Link copied")); }catch(e){ prompt(tx("Copia el enlace:","Copy the link:"), url); } cerrarMenu(); }}, tx("Copiar enlace","Copy link")));
+    (ancla || document.body).append(m);
+    setTimeout(()=>document.addEventListener("click", function fuera(ev){ if(!m.contains(ev.target)){ cerrarMenu(); document.removeEventListener("click", fuera); } }), 0);
+  }
   function drawSheet(){
     const p = S.products.find(x=>x.id===openId); const ov=$("overlay");
     if(!p){ closeSheet(); return; }
@@ -1510,6 +1538,11 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     const gal = el("div",{class:"gal"});
     // Mientras carga la foto grande se ve la miniatura (ya está en caché), en vez de un recuadro en blanco.
     if(fotos[photoIdx]) gal.append(el("img",{class:"main",src:src(fotos[photoIdx].full),alt:nom(p),style:`background:#f1f3f5 url("${src(fotos[photoIdx].thumb||fotos[photoIdx].full)}") center/contain no-repeat`}));
+    if(S.config.id || slugPublico){ const caja = el("div",{class:"compartir-caja"});
+      caja.append(el("button",{class:"btn-compartir",type:"button","aria-label":tx("Compartir este producto","Share this product"),title:tx("Compartir","Share"),onclick:ev=>{ ev.stopPropagation(); compartirProducto(p, caja); }},
+        (()=>{ const s=document.createElementNS("http://www.w3.org/2000/svg","svg"); s.setAttribute("viewBox","0 0 24 24"); s.setAttribute("aria-hidden","true");
+          s.innerHTML='<path d="M12 3v12M7 8l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'; return s; })()));
+      gal.append(caja); }
     const th = el("div",{class:"thumbs"});
     fotos.forEach((f,i)=>{
       const t = el("button",{class:"t"+(i===photoIdx?" on":""),type:"button","aria-label":tx("Foto ","Photo ")+(i+1),onclick:()=>{photoIdx=i;drawSheet();}}, el("img",{src:src(f.thumb||f.full),alt:""}));
@@ -2378,6 +2411,10 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       // Si cambió cuántos productos de tiendas de confianza tiene (agregó o borró), se actualiza "Para revender".
       { const nc = S.canEdit ? S.products.filter(esCopia).length : 0; if(S.canEdit && ((S.nCopias!=null && nc!==S.nCopias && S.conf) || (S.nCopias==null && nc>0))) cargarConfianza(); S.nCopias = nc; }
       if(!snap.metadata.fromCache){ S.loaded=true; clearTimeout(slow); }
+      // Enlace de un producto (…&p=COL-002): al cargar se abre ese producto una sola vez.
+      if(S.loaded && !S.pAbierto && params.get("p")){ S.pAbierto = true;
+        const q = params.get("p"), cod = normCodigo(q), x = S.products.find(y=>y.id===q || (cod && normCodigo(codigoDe(y))===cod));
+        if(x) setTimeout(()=>openProduct(x.id), 300); else toast(tx("Ese producto ya no está disponible","That product is no longer available")); }
       else if(S.products.length) S.loaded=true;
       for(const id of [...S.sel]) if(!S.products.some(p=>p.id===id)) S.sel.delete(id);
       if(!snap.metadata.fromCache){ let ch=false; for(const id of Object.keys(cart)) if(!S.products.some(p=>p.id===id)){ delete cart[id]; ch=true; } if(ch) saveCart(); }
