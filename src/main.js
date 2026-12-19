@@ -2880,6 +2880,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
           if(!S.conf || !S.conf.relaciones.some(r=>r.tienda===h.id && r.estado==="aceptada")) await cargarConfianza();
         }catch(err){ toast("No se pudo conectar: "+((err&&err.message)||"")); b.disabled=false; return; }
         b.disabled=false; abrirCompartir(null, h.id); }},"Compartir productos"));
+      acts.append(el("button",{class:"btn",type:"button",onclick:()=>abrirCopiasHija(h)},"Sus productos"));
       acts.append(el("a",{class:"btn",href:enlaceDe(h.id),target:"_blank",rel:"noopener",style:"text-decoration:none"},"Ver tienda"));
       box.append(el("div",{class:"hija"},
         el("div",{class:"hija-top"}, el("strong",null,h.nombre||h.id), el("span",{class:"pill "+h.estado}, ESTADO_TXT[h.estado]||h.estado)),
@@ -2888,6 +2889,66 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
         h.conectada===false ? el("span",{class:"note",style:"margin:0;color:var(--hold)"}, "No está conectada como tienda de confianza: toca Compartir productos y se vuelve a conectar.") : null,
         acts));
     }
+  }
+  /** Tus productos dentro de una hija: quitarlos (todos o algunos) y volver a subirlos sin entrar con su cuenta. */
+  async function abrirCopiasHija(h){
+    const ov=$("planOverlay"); ov.textContent=""; ov.hidden=false; delete ov.dataset.conf;
+    const cerrar = ()=>{ ov.hidden=true; ov.textContent=""; pintarHijas(); };
+    ov.onclick = e=>{ if(e.target===ov) cerrar(); };
+    const card = el("div",{class:"cart",role:"dialog","aria-modal":"true","aria-label":"Tus productos en "+(h.nombre||h.id),style:"display:grid;gap:10px;width:min(680px,100%)"});
+    ov.append(card);
+    const pinta = async ()=>{
+      card.textContent = "";
+      card.append(el("div",{class:"cart-head"}, el("h2",null,`Tus productos en ${h.nombre||h.id}`), el("button",{class:"btn",type:"button",onclick:cerrar},"Cerrar")),
+        el("p",{class:"note",style:"margin:0"},"Cargando…"));
+      let r;
+      try{ r = await adminVendedoras("copias",{ tiendaId:h.id }); }
+      catch(e){ card.lastChild.textContent = "No se pudieron cargar: "+((e&&e.message)||""); return; }
+      card.lastChild.remove();
+      const elegidos = new Set(), cajas = [];
+      const quitar = el("button",{class:"btn danger",type:"button"});
+      const todos = el("button",{class:"btn",type:"button"});
+      const pie = ()=>{ quitar.textContent = elegidos.size ? `Quitar ${elegidos.size} de ${r.nombre}` : "Quitar"; quitar.disabled = !elegidos.size;
+        todos.textContent = cajas.length && cajas.every(([,cb])=>cb.checked) ? "Desmarcar todos" : "Elegir todos"; };
+      todos.onclick = ()=>{ const m = cajas.some(([,cb])=>!cb.checked); cajas.forEach(([id,cb])=>{ cb.checked = m; m ? elegidos.add(id) : elegidos.delete(id); }); pie(); };
+      quitar.onclick = async ()=>{
+        quitar.disabled = true; quitar.textContent = "Quitando…";
+        try{
+          const res = await adminVendedoras("quitarCopias",{ tiendaId:h.id, ids:[...elegidos] });
+          toast(`${res.quitados} producto(s) quitados de ${r.nombre}` + (res.separados ? `. ${res.separados} están separados por una clienta y se quedaron.` : ""));
+        }catch(e){ toast("No se pudo quitar: "+((e&&e.message)||"")); }
+        pinta();
+      };
+      const subir = el("button",{class:"btn primary",type:"button",disabled: r.porSubir ? false : ""}, r.porSubir ? `Subir ${r.porSubir} producto${r.porSubir===1?"":"s"} a ${r.nombre}` : "No hay productos nuevos para subir");
+      subir.onclick = async ()=>{
+        subir.disabled = true; subir.textContent = "Subiendo…";
+        try{ const res = await adminVendedoras("subirCopias",{ tiendaId:h.id }); toast(`${res.creados} producto(s) subidos a ${r.nombre}`); }
+        catch(e){ toast("No se pudo subir: "+((e&&e.message)||"")); }
+        pinta();
+      };
+      card.append(el("div",{class:"comp-subir"},
+        el("strong",null,"Volver a subir"),
+        el("p",{class:"note",style:"margin:0"}, r.porSubir
+          ? `Tienes ${r.porSubir} producto(s) compartidos con ${r.nombre} que no están en su tienda. Se suben con tu precio; ella puede cambiarlo después.`
+          : `${r.nombre} ya tiene todos los productos que le compartes. Para darle más, toca Compartir productos en su fila.`),
+        subir));
+      card.append(el("strong",null, r.copias.length ? `En su tienda tiene ${r.copias.length} producto(s) tuyos` : "No tiene productos tuyos en su tienda"));
+      if(r.copias.length){
+        const lista = el("div",{class:"rv-list"});
+        for(const c of r.copias){
+          const cb = el("input",{type:"checkbox","aria-label":"Elegir "+c.nombre});
+          cb.onchange = ()=>{ cb.checked ? elegidos.add(c.id) : elegidos.delete(c.id); pie(); };
+          cajas.push([c.id, cb]);
+          lista.append(el("label",{class:"rv-item"}, cb,
+            c.foto ? el("img",{src:src(c.foto),alt:"",loading:"lazy"}) : el("span",{class:"noimg"}),
+            el("span",{class:"t"}, el("strong",null,c.nombre), el("small",null, [c.precio!=null ? money(c.precio) : "", c.estado!=="disponible" ? c.estado : ""].filter(Boolean).join(" · ") || " "))));
+        }
+        card.append(el("p",{class:"note",style:"margin:0"},"Quitar no borra tus productos ni tus fotos: solo los saca de su tienda. Los que vendió quedan en sus cuentas."),
+          lista, el("div",{class:"send"}, todos, quitar));
+        pie();
+      }
+    };
+    pinta();
   }
   /** Independizar una hija: se envía un código a su correo y, al escribirlo, entra con ese correo y deja de ser hija. */
   function abrirIndependizar(h){
