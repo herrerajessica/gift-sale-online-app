@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { DeleteCommand, GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { ddb, PRODUCTO, CONFIANZA, REVENTA, TIENDA, leerTienda, subDe } from '../shared/tablas';
-import { parDe, monedaDe, leerRelacion, leerProductos, originalVendible, compartidoPara, registrarReventa, espejo, CAMPOS_ESPEJO, precioCopia } from '../shared/reventa';
+import { parDe, monedaDe, leerRelacion, leerProductos, originalVendible, compartidoPara, registrarReventa, espejo, CAMPOS_ESPEJO, precioCopia, precioDuena } from '../shared/reventa';
 import { enviarCorreo } from '../shared/correo';
 
 type Identidad = { sub?: string; groups?: string[] | null } | null | undefined;
@@ -374,7 +374,7 @@ async function agregar(t: Item, d: Item) {
     if (!o || o.origenId || yaTengo.has(id) || o.tiendaId === t.id) { omitidos++; continue; }
     if (!relOk.has(o.tiendaId)) { const r = await leerRelacion(t.id, o.tiendaId); relOk.set(o.tiendaId, !!r && r.estado === 'aceptada'); }
     if (!originalVendible({ origenTienda: o.tiendaId, tiendaId: t.id }, o, !!relOk.get(o.tiendaId))) { omitidos++; continue; }
-    const base = typeof o.precioReventa === 'number' ? o.precioReventa : (typeof o.precio === 'number' ? o.precio : null);
+    const base = precioDuena(o);
     await ddb.send(new PutCommand({
       TableName: PRODUCTO(),
       Item: {
