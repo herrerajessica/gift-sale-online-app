@@ -2841,8 +2841,15 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
         el("span",null,"Usuario"), el("b",{id:"cvUsuarioListo"}, r.usuario),
         el("span",null,"Contraseña"), el("b",{id:"cvClaveLista"}, r.clave)),
       el("p",{class:"note",style:"margin:0"}, "Mándale estos datos ahora: la contraseña no se vuelve a mostrar. Si la pierde, toca Nueva contraseña en su fila."),
-      esHija && !esNueva ? el("p",{class:"note",style:"margin:0"}, "Ya es tu tienda de confianza: compártele productos desde Tiendas de confianza › Compartir productos.") : null,
+      esHija && !esNueva ? el("p",{class:"note",style:"margin:0"}, "Ya está conectada contigo: toca Compartir productos en su fila y le aparecen directo en su tienda.") : null,
       el("div",{class:"send"}, num ? wa : null, copiar)));
+  }
+  /** Ids de mis tiendas hijas (se guardan al listarlas; si no, se piden). */
+  async function idsHijas(){
+    if(S.hijasIds) return S.hijasIds;
+    if(!puedeTenerHijas(S.config)) return [];
+    try{ const r = await adminVendedoras("listar",{ madre:S.config.id }); S.hijasIds = r.hijas.map(h=>h.id); }catch(e){ return []; }
+    return S.hijasIds;
   }
   // ----- Tiendas hijas: toda tienda con correo propio (y que no sea hija) crea tiendas para vendedoras sin correo -----
   const puedeTenerHijas = t => !!t && !!t.id && !t.madre && !esAsistida(t.email);
@@ -2855,6 +2862,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     try{ r = await adminVendedoras("listar",{ madre:S.config.id }); }
     catch(e){ box.textContent = ""; box.append(el("p",{class:"vt-vacio"}, "No se pudieron cargar tus tiendas hijas. " + ((e&&e.message)||""))); hijasCargando = false; return; }
     hijasCargando = false;
+    S.hijasIds = r.hijas.map(h=>h.id);
     box.textContent = "";
     const n = r.hijas.length, lleno = r.limite!=null && n >= r.limite;
     marcarTab("hijas", n, false);
@@ -3826,6 +3834,17 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       const n = conPrecio.length - fails;
       toast(fails ? `${n} compartidos; ${fails} fallaron` : `${n} producto(s) compartidos con ${todas ? "tus tiendas de confianza" : sel.length===1 ? (quien.find(q=>q.r.tienda===sel[0]).r.nombre || sel[0]) : sel.length+" tiendas"}`);
       if(n > 0) confianza("avisar",{ n, tiendas: todas ? null : sel }).catch(e=>console.warn("Aviso por correo", e));
+      // Tiendas hijas: no tienen que aceptar nada, los productos aparecen directo en su tienda.
+      if(n > 0){
+        const hijas = (await idsHijas()).filter(id=>sel.includes(id));
+        let subidos = 0; const nombres = [];
+        for(const id of hijas){
+          try{ const r = await adminVendedoras("subirCopias",{ tiendaId:id }); subidos += r.creados||0; nombres.push((quien.find(q=>q.r.tienda===id)||{r:{}}).r.nombre || id); }
+          catch(e){ console.warn("Subir a la hija", id, e); }
+        }
+        if(hijas.length) toast(`${n} producto(s) compartidos. ${subidos ? `Ya aparecen ${subidos} en ${nombres.join(", ")}` : `${nombres.join(", ")} ya los tenía`}.`);
+        if(subidos) pintarHijas();
+      }
     };
     ov.append(el("div",{class:"cart comp-dialogo",role:"dialog","aria-modal":"true","aria-label":"Compartir con tiendas de confianza"},
       el("div",{class:"cart-head"}, el("h2",null,"Compartir con tiendas de confianza"), el("button",{class:"btn",type:"button",onclick:cerrar},"Cerrar")),
