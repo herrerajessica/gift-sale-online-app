@@ -3703,7 +3703,8 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
       add.textContent = elegidos.size ? `Agregar ${elegidos.size} a mi tienda` : "Agregar a mi tienda"; add.disabled = !elegidos.size;
       todos.textContent = cajas.length && cajas.every(([,cb])=>cb.checked) ? "Quitar todos" : "Elegir todos"; todos.hidden = !cajas.length;
       const m = parseMargen(margen.value) ?? 0, x = lista.find(y=>elegidos.has(y.id) && y.precioReventa!=null) || lista.find(y=>y.precioReventa!=null);
-      ej.textContent = x ? `Ej.: te cuesta ${money(x.precioReventa)} y lo vendes a ${money(Math.max(1, Math.ceil(x.precioReventa*(1+m/100))))}. Luego puedes cambiar cada precio.` : "";
+      const pv = x ? (x.precio!=null ? x.precio : x.precioReventa) : null;
+      ej.textContent = x ? `Ej.: lo vendes a ${money(Math.max(1, Math.ceil(pv*(1+m/100))))} (el precio de la dueña${m ? " + tu ganancia" : ""}) y le pagas ${money(x.precioReventa)}. Luego puedes cambiar cada precio.` : "";
     }
     margen.oninput = pie;
     add.onclick = async ()=>{
@@ -3713,7 +3714,7 @@ Responde solo con un arreglo JSON, por ejemplo: [{"i":0,"categoria":"Zapatos","p
     };
     sec.append(el("ol",{class:"rv-pasos"},
         el("li",null, el("b",null,"Marca"), " los productos que quieres vender."),
-        el("li",null, "Pon ", el("b",null,"tu ganancia"), " (se suma a lo que te cuesta)."),
+        el("li",null, "Se venden al mismo precio que la dueña. Si quieres, súmale ", el("b",null,"tu ganancia"), "."),
         el("li",null, "Toca ", el("b",null,"Agregar a mi tienda"), ". Aparecen en tus Productos con la etiqueta \"De …\" y tus clientes los ven como tuyos.")),
       el("p",{class:"note",style:"margin:0"},"Cuando vendas uno, le pagas a la otra tienda lo que te cuesta (lo ves en Cuentas)."),
       listEl,

@@ -54,10 +54,12 @@ export function espejo(o: Item) {
 
 /** Lo que la revendedora paga por unidad. */
 export const costoReventa = (o: Item) => (typeof o.precioReventa === 'number' ? o.precioReventa : (typeof o.precio === 'number' ? o.precio : null));
-/** Precio de la copia: sigue al original (costo + su ganancia) salvo que la revendedora haya puesto su propio precio. */
+/** Precio de venta de la dueña: es la base del precio de la copia (la revendedora vende al mismo precio, más su ganancia si la puso). */
+export const precioDuena = (o: Item) => (typeof o.precio === 'number' ? o.precio : costoReventa(o));
+/** Precio de la copia: el mismo de la dueña (+ ganancia de la revendedora) salvo que la revendedora haya puesto su propio precio. */
 export function precioCopia(c: Item, o: Item) {
   if (c.precioPropio) return c.precio ?? null;
-  const base = costoReventa(o);
+  const base = precioDuena(o);
   const m = typeof c.margenReventa === 'number' ? c.margenReventa : 0;
   return base == null ? null : Math.max(1, Math.ceil(base * (1 + m / 100)));
 }

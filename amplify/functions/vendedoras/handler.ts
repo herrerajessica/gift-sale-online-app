@@ -11,7 +11,7 @@ import {
   CognitoIdentityProviderClient, ListUsersCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { DeleteCommand, GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
-import { leerRelacion, originalVendible, espejo, costoReventa } from '../shared/reventa';
+import { leerRelacion, originalVendible, espejo, costoReventa, precioDuena } from '../shared/reventa';
 import { ddb, TIENDA, PRODUCTO, CONFIANZA, leerTienda, subDe } from '../shared/tablas';
 import { enviarCorreo } from '../shared/correo';
 
@@ -321,7 +321,7 @@ async function subirCopias(d: Item, q: Quien) {
   const ahora = new Date().toISOString();
   let creados = 0;
   for (const [i, o] of nuevos.entries()) {
-    const base = costoReventa(o)!;
+    const base = precioDuena(o)!;
     await ddb.send(new PutCommand({
       TableName: PRODUCTO(),
       Item: {
