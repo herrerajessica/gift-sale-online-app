@@ -5,12 +5,13 @@
 //   puede crear tiendas hijas (Free hasta 3, Básico hasta 10). Las hijas no pueden crear hijas.
 // - La madre le da contraseña nueva a su hija y puede independizarla: la hija pasa a entrar con su propio correo
 //   (confirmado con un código que le llega por correo) y deja de depender de la madre.
-import { createHash, randomInt } from 'node:crypto';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
 import {
   AdminCreateUserCommand, AdminSetUserPasswordCommand, AdminUpdateUserAttributesCommand,
   CognitoIdentityProviderClient, ListUsersCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { DeleteCommand, GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { leerRelacion, originalVendible, espejo, costoReventa } from '../shared/reventa';
 import { ddb, TIENDA, PRODUCTO, CONFIANZA, leerTienda, subDe } from '../shared/tablas';
 import { enviarCorreo } from '../shared/correo';
 
@@ -54,6 +55,18 @@ async function hijasDe(madre: string) {
     }));
     items.push(...((r.Items || []) as Item[]));
     ExclusiveStartKey = r.LastEvaluatedKey;
+  } while (ExclusiveStartKey);
+  return items;
+}
+
+async function productosDe(tienda: string) {
+  const items: Item[] = []; let ExclusiveStartKey: Record<string, unknown> | undefined;
+  do {
+    const r = await ddb.send(new QueryCommand({
+      TableName: PRODUCTO(), IndexName: 'byTienda', KeyConditionExpression: 'tiendaId = :t',
+      ExpressionAttributeValues: { ':t': tienda }, ExclusiveStartKey,
+    }));
+    items.push(...((r.Items || []) as Item[])); ExclusiveStartKey = r.LastEvaluatedKey;
   } while (ExclusiveStartKey);
   return items;
 }
@@ -262,6 +275,68 @@ async function adoptar(d: Item, q: Quien) {
   return { ok: true, madre: madre.id };
 }
 
+// ---------- Productos de la madre dentro de una hija: ver, quitar y volver a subir ----------
+/** La hija y sus copias que vienen de su madre. */
+async function copiasDeMadre(d: Item, q: Quien) {
+  const h = await hijaAutorizada(String(d.tiendaId || ''), q);
+  if (!h.madre) fallo('Esa tienda no es hija de otra tienda');
+  const madre = String(h.madre);
+  const copias = (await productosDe(h.id)).filter((p) => p.origenId && String(p.origenTienda) === madre);
+  return { h, madre, copias };
+}
+/** Productos de la madre que se pueden subir a la hija (compartidos con ella, disponibles y que todavía no tiene). */
+async function paraSubir(h: Item, madre: string, copias: Item[]) {
+  const rel = await leerRelacion(madre, h.id);
+  const ok = !!rel && rel.estado === 'aceptada';
+  const ya = new Set(copias.map((c) => String(c.origenId)));
+  return (await productosDe(madre)).filter((o) => !o.origenId && !ya.has(String(o.id))
+    && costoReventa(o) != null && originalVendible({ origenTienda: madre, tiendaId: h.id }, o, ok));
+}
+async function verCopias(d: Item, q: Quien) {
+  const { h, madre, copias } = await copiasDeMadre(d, q);
+  const nuevos = await paraSubir(h, madre, copias);
+  return {
+    nombre: h.nombre || h.id,
+    copias: copias.map((c) => ({ id: c.id, nombre: c.nombre || 'Producto', foto: (c.fotosThumb || [])[0] || '', estado: c.estado || 'disponible', precio: c.precio ?? null }))
+      .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es')),
+    porSubir: nuevos.length,
+  };
+}
+async function quitarCopias(d: Item, q: Quien) {
+  const { copias } = await copiasDeMadre(d, q);
+  const pedidos = Array.isArray(d.ids) ? new Set(d.ids.map(String)) : null;
+  let quitados = 0, separados = 0;
+  for (const c of copias) {
+    if (pedidos && !pedidos.has(String(c.id))) continue;
+    // Un producto separado espera que se confirme o libere una venta: no se borra.
+    if (c.estado === 'apartado') { separados++; continue; }
+    await ddb.send(new DeleteCommand({ TableName: PRODUCTO(), Key: { id: c.id } }));
+    quitados++;
+  }
+  return { quitados, separados };
+}
+async function subirCopias(d: Item, q: Quien) {
+  const { h, madre, copias } = await copiasDeMadre(d, q);
+  const nuevos = await paraSubir(h, madre, copias);
+  const ahora = new Date().toISOString();
+  let creados = 0;
+  for (const [i, o] of nuevos.entries()) {
+    const base = costoReventa(o)!;
+    await ddb.send(new PutCommand({
+      TableName: PRODUCTO(),
+      Item: {
+        id: randomUUID(), __typename: 'Producto', owner: h.owner, tiendaId: h.id,
+        nombre: o.nombre, descripcion: o.descripcion || '', fotosFull: o.fotosFull || [], fotosThumb: o.fotosThumb || [], ...espejo(o),
+        precio: Math.max(1, Math.ceil(base)), margenReventa: 0,
+        estado: 'disponible', creado: Date.now() + (nuevos.length - i), origenId: o.id, origenTienda: madre,
+        createdAt: ahora, updatedAt: ahora,
+      },
+    }));
+    creados++;
+  }
+  return { creados };
+}
+
 export const handler = async (event: Evento) => {
   const sub = event.identity?.sub;
   if (!sub) fallo('No autorizado');
@@ -278,6 +353,9 @@ export const handler = async (event: Evento) => {
       case 'confirmarIndependencia': return JSON.stringify(await confirmarIndependencia(d, q));
       case 'adoptar': return JSON.stringify(await adoptar(d, q));
       case 'conectar': return JSON.stringify(await conectar(d, q));
+      case 'copias': return JSON.stringify(await verCopias(d, q));
+      case 'quitarCopias': return JSON.stringify(await quitarCopias(d, q));
+      case 'subirCopias': return JSON.stringify(await subirCopias(d, q));
       default: return fallo('Acción desconocida');
     }
   } catch (e: any) {

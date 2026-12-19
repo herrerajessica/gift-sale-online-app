@@ -202,7 +202,7 @@ const vendedorasFn = backend.vendedoras.resources.lambda;
 tablaTienda.grantReadWriteData(vendedorasFn);
 backend.vendedoras.addEnvironment('TIENDA_TABLE', tablaTienda.tableName);
 // Tiendas hijas: cuenta sus productos y las conecta con la madre como tiendas de confianza.
-tablaProducto.grantReadData(vendedorasFn);
+tablaProducto.grantReadWriteData(vendedorasFn);  // quitar y volver a subir los productos de la madre en sus hijas
 tablaConfianza.grantReadWriteData(vendedorasFn);
 vendedorasFn.addToRolePolicy(new PolicyStatement({ actions: ['dynamodb:Query'], resources: [`${tablaProducto.tableArn}/index/*`] }));
 backend.vendedoras.addEnvironment('PRODUCTO_TABLE', tablaProducto.tableName);
